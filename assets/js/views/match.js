@@ -1,4 +1,4 @@
-import { $, esc, pct, f2, sign, icon, setTop, api, store, toast, fmtDT, fmtTime, fmtDay, ago, until, empty, matchKey, matchHash, riskPill, valuePill, formSeq, settings, DISCLAIMER } from '../core.js';
+import { $, esc, pct, f2, sign, icon, setTop, api, store, toast, fmtDT, fmtTime, fmtDay, ago, until, empty, matchKey, matchHash, riskPill, valuePill, formSeq, settings, DISCLAIMER, crest } from '../core.js';
 import { probBar, goalDist, heatmap, distBars, spark, cmp } from '../charts.js';
 import { fullReport, offlineAnswer, settle, returnOf, leagueLabel, liveProbs } from '../../../engine/index.js';
 import { toggleWatch, isWatched, pushAlert, recordOdds, logPrediction, predictions, trackPick } from './common.js';
@@ -146,12 +146,12 @@ function render() {
     <div class="mhead">
       <div class="small dim center">${esc(fx.leagueName)}${fx.ref ? ` · sędzia ${esc(fx.ref)}` : ''}</div>
       <div class="teams mt">
-        <div class="tn">${esc(M.H)}${d.ctx.tablePos.home ? `<div class="tiny dim">${d.ctx.tablePos.home.pos}. miejsce · ${d.ctx.tablePos.home.Pts} pkt</div>` : ''}</div>
+        <div class="tn">${crest(M.H, 54)}<div>${esc(M.H)}</div>${d.ctx.tablePos.home ? `<div class="tiny dim">${d.ctx.tablePos.home.pos}. miejsce · ${d.ctx.tablePos.home.Pts} pkt</div>` : ''}</div>
         <div class="mid">${res ? `<div class="score">${res.hg}:${res.ag}</div><div class="tiny dim">do przerwy ${res.hthg ?? '–'}:${res.htag ?? '–'}</div>` : M.score?.score ? `<div class="score">${M.score.score[0]}:${M.score.score[1]}</div><div class="tiny" style="color:${M.score.status === 'ft' ? 'var(--t2)' : 'var(--bad)'};font-weight:600">${liveLabel()}</div>` : fx.ts ? `<div class="ko">${fmtTime(fx.ts)}</div><div class="tiny dim">${fmtDay(fx.ts)}</div><div class="tiny" style="color:var(--acc)">${until(fx.ts)}</div>` : '<div class="tiny dim">analiza<br>bez terminu</div>'}</div>
-        <div class="tn r">${esc(M.A)}${d.ctx.tablePos.away ? `<div class="tiny dim">${d.ctx.tablePos.away.pos}. miejsce · ${d.ctx.tablePos.away.Pts} pkt</div>` : ''}</div>
+        <div class="tn r">${crest(M.A, 54)}<div>${esc(M.A)}</div>${d.ctx.tablePos.away ? `<div class="tiny dim">${d.ctx.tablePos.away.pos}. miejsce · ${d.ctx.tablePos.away.Pts} pkt</div>` : ''}</div>
       </div>
       <div class="mt">${probBar(an.main.pH, an.main.pD, an.main.pA, M.H, M.A)}</div>
-      <div class="row mt small muted" style="justify-content:center;gap:14px;flex-wrap:wrap">
+      <div class="mstats">
         <span>xG modelu <b class="num" style="color:var(--t1)">${f2(an.lam[0])} : ${f2(an.lam[1])}</b></span>
         <span>O2.5 <b style="color:var(--t1)">${pct(an.main.o25, 0)}</b></span><span>BTTS <b style="color:var(--t1)">${pct(an.main.btts, 0)}</b></span>
         <span>Dane <b style="color:var(--t1)">${M.rep.dq.score}/100</b></span>

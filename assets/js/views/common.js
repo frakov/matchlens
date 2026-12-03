@@ -1,18 +1,20 @@
-import { api, esc, pct, fmtTime, store, matchHash, matchKey, icon, settings, toast } from '../core.js';
+import { api, esc, pct, fmtTime, store, matchHash, matchKey, icon, settings, toast, crest } from '../core.js';
 
 export const getFixtures = (force = false) => api('fixtures?days=10', { ttl: 5 * 60000, force });
 
 export function matchRow(f, { showLeague = true, extra = '' } = {}) {
   const p = f.pred;
   const top = p ? Math.max(p.pH, p.pD, p.pA) : null;
-  const pb = (v, l) => `<div class="pb ${v === top ? 'top' : ''}"><small>${l}</small>${v == null ? '—' : Math.round(v * 100)}</div>`;
-  const edge = p?.bestEdge && p.bestEdge.ev >= 0.03 ? `<span class="pill acc">${esc(p.bestEdge.label)} EV ${pct(p.bestEdge.ev, 1)}</span>` : '';
+  const pv = (v) => (v == null ? '' : `<b class="pv ${v === top ? 'on' : ''}">${Math.round(v * 100)}%</b>`);
+  const edge = p?.bestEdge && p.bestEdge.ev >= 0.03 ? `<span class="pill acc">${esc(p.bestEdge.label)} · EV ${pct(p.bestEdge.ev, 1)}</span>` : '';
   const watched = isWatched(f.id);
   return `<a class="mrow" href="${matchHash(f.league, f.date, f.home, f.away)}">
     <div class="time">${fmtTime(f.ts)}<small>${new Intl.DateTimeFormat('pl-PL', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Warsaw' }).format(f.ts)}</small></div>
-    <div class="teams"><div>${esc(f.home)}</div><div>${esc(f.away)}</div>
-      <div class="meta">${showLeague ? `<span>${esc(f.leagueName.split(' · ').pop())}</span>` : ''}${watched ? `<span style="color:var(--warn)">obserwowany</span>` : ''}${!f.analyzable ? '<span class="pill">brak danych</span>' : ''}${edge}${extra}</div></div>
-    ${p ? `<div class="probs">${pb(p.pH, '1')}${pb(p.pD, 'X')}${pb(p.pA, '2')}</div>` : ''}
+    <div class="teams">
+      <div class="tl">${crest(f.home, 22)}<span>${esc(f.home)}</span>${p ? pv(p.pH) : ''}</div>
+      <div class="tl">${crest(f.away, 22)}<span>${esc(f.away)}</span>${p ? pv(p.pA) : ''}</div>
+      <div class="meta">${showLeague ? `<span>${esc(f.leagueName.split(' · ').pop())}</span>` : ''}${p ? `<span class="${p.pD === top ? 'acc-t' : ''}">remis ${Math.round(p.pD * 100)}%</span>` : ''}${watched ? `<span style="color:var(--warn)">★ obserwowany</span>` : ''}${!f.analyzable ? '<span class="pill">brak danych</span>' : ''}${edge}${extra}</div>
+    </div>
   </a>`;
 }
 

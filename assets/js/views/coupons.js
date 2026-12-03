@@ -126,11 +126,11 @@ export async function renderCoupons(view, sub) {
   setTop('Kupony');
   view.innerHTML = `
     <div class="seg mt" id="cw">${WINDOWS.map(([k, l]) => `<button class="${S.days === k ? 'on' : ''}" data-w="${k}">${l}</button>`).join('')}</div>
-    <div class="h3" style="margin-top:18px">Cel kursu</div>
+    <div class="flabel">Cel kursu</div>
     <div class="chips" id="ct">${TARGETS.map((t) => `<button class="chip ${S.preset === `x${t}` ? 'on' : ''}" data-p="x${t}">×${t}</button>`).join('')}</div>
-    <div class="h3">Rynki</div>
+    <div class="flabel">Rynki</div>
     <div class="chips" id="ck">${KINDS.map(([k, l]) => `<button class="chip ${S.kind === k ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
-    <div class="h3">Gotowe zestawy</div>
+    <div class="flabel">Gotowe zestawy</div>
     <div class="chips" id="cp">${Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${S.preset === k ? 'on' : ''}" data-p="${k}">${p.label}</button>`).join('')}</div>
     <div id="cb" class="mt"><div class="skel" style="height:200px"></div></div>
     <div id="cs"></div>
@@ -152,8 +152,8 @@ export async function renderCoupons(view, sub) {
   const coupons = target ? buildTargetCoupons(legs, target, { count: 5, now, seed: S.seed }) : buildCoupons(legs, S.preset, { count: 3, now });
   const matches = new Set(legs.map((l) => l.matchId)).size;
   $('#cb').innerHTML = `
-    <div class="note">${esc(P.desc)} Analizowane mecze: ${matches}. Zdarzenia są sprawdzane modelem, rynkiem i xG, a każde ma kurs minimalny – poniżej niego nie warto grać.</div>
-    ${target && target >= 10 ? `<div class="warnbox mt">Kupon ×${target} wchodzi średnio raz na ok. ${target} prób (dokładną szansę widzisz przy kuponie). Nawet z dobrą analizą większość takich kuponów przegrywa – graj tylko kwotą, którą możesz stracić.</div>` : ''}
+    ${target && target >= 10 ? `<div class="warnbox">×${target} wchodzi średnio raz na ok. ${target} prób. Graj tylko kwotą, którą możesz stracić.</div>` : ''}
+    <details class="src mt"><summary>${icon('info', 15)}Jak powstają kupony · ${matches} meczów</summary><div class="note">${esc(P.desc)} Zdarzenia są sprawdzane modelem, rynkiem i xG, a każde ma kurs minimalny – poniżej niego nie warto grać.</div></details>
     ${target && coupons.length ? '<button class="btn mt" id="c-shuffle" style="width:100%">🔀 Inne kupony</button>' : ''}
     <div class="mt">${coupons.length ? coupons.map((c, i) => couponCard(c, i)).join('') : empty('ticket', 'Brak kuponu spełniającego kryteria', matches ? 'W tym oknie nie ma wystarczająco wielu zdarzeń o tej charakterystyce z różnych meczów. Wybierz dłuższe okno lub inny typ kuponu.' : 'Brak nadchodzących meczów w źródle danych dla tego okna. Dodaj klucz football-data.org, aby widzieć terminarz na 10 dni.')}</div>
     ${data.skipped?.length ? `<div class="note mt">Pominięte: ${data.skipped.length} (brak danych historycznych drużyny).</div>` : ''}`;

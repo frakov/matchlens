@@ -1,9 +1,9 @@
-import { esc, pct, icon, setTop, dayKey, fmtDay, ago, empty, store, DISCLAIMER } from '../core.js';
+import { esc, pct, icon, setTop, dayKey, fmtDay, fmtTime, ago, empty, store, DISCLAIMER, crest, matchHash } from '../core.js';
 import { getFixtures, matchRow, watchlist, keyHint } from './common.js';
 
 export async function renderDashboard(view) {
   setTop('Pulpit', `<button class="iconbtn" id="rf" aria-label="Odśwież">${icon('refresh', 20)}</button>`);
-  view.innerHTML = `<div class="h2">Dziś</div><div class="skel"></div><div class="skel"></div><div class="skel"></div>`;
+  view.innerHTML = `<div class="hero-date">${fmtDay(Date.now())}</div><div class="skel" style="height:88px"></div><div class="skel" style="height:150px"></div><div class="skel"></div>`;
   const draw = async (force) => {
     let d;
     try { d = await getFixtures(force); } catch (e) {
@@ -22,23 +22,31 @@ export async function renderDashboard(view) {
     const byDay = {};
     for (const f of later) (byDay[dayKey(f.ts)] ||= []).push(f);
 
+    const chev = icon('back', 15).replace('<svg', '<svg class="chev"');
+    const oppCard = (f) => `<a class="opp" href="${matchHash(f.league, f.date, f.home, f.away)}">
+      <div class="opp-top"><span>${esc(f.leagueName.split(' · ').pop())}</span><span>${dayKey(f.ts) === today ? fmtTime(f.ts) : `${new Intl.DateTimeFormat('pl-PL', { weekday: 'short', timeZone: 'Europe/Warsaw' }).format(f.ts)} ${fmtTime(f.ts)}`}</span></div>
+      <div class="opp-t">${crest(f.home, 26)}<span>${esc(f.home)}</span></div>
+      <div class="opp-t">${crest(f.away, 26)}<span>${esc(f.away)}</span></div>
+      <div class="opp-pick"><b>${esc(({ 1: `${f.home} wygra`, X: 'Remis', 2: `${f.away} wygra` })[f.pred.bestEdge.label] || f.pred.bestEdge.label)}</b><span class="ev">EV ${pct(f.pred.bestEdge.ev, 1)}</span></div>
+    </a>`;
     view.innerHTML = `
-      <div class="grid g4 mt">
-        <div class="card kpi"><div class="v">${todayList.length}</div><div class="l">mecze dziś</div></div>
-        <div class="card kpi"><div class="v">${fx.length}</div><div class="l">w oknie 10 dni</div></div>
-        <div class="card kpi"><div class="v">${signals.length}</div><div class="l">różnice model vs rynek ≥3% EV</div></div>
-        <div class="card kpi"><div class="v">${w}</div><div class="l">obserwowane</div></div>
+      <div class="hero-date">${fmtDay(Date.now())}</div>
+      <div class="statstrip">
+        <div><b>${todayList.length}</b><span>dziś</span></div>
+        <div><b>${fx.length}</b><span>10 dni</span></div>
+        <div><b class="${signals.length ? 'acc' : ''}">${signals.length}</b><span>okazje</span></div>
+        <div><b>${w}</b><span>obserwowane</span></div>
       </div>
-      <div class="list mt">
-        <a class="mrow" href="#/coupons"><span class="brand-mark" style="background:var(--acc);color:#fff">${icon('ticket', 16)}</span><div class="teams"><div>Gotowe kupony</div><div class="meta">Podbicie, double, gole, rożne – na dziś i do 7 dni</div></div>${icon('back', 16).replace('<svg', '<svg style="transform:rotate(180deg);color:var(--t3)"')}</a>
-        <a class="mrow" href="#/model"><span class="brand-mark" style="background:var(--good);color:#fff">${icon('chart', 16)}</span><div class="teams"><div>Centrum modelu</div><div class="meta">Skuteczność, kalibracja, backtest, metodologia</div></div>${icon('back', 16).replace('<svg', '<svg style="transform:rotate(180deg);color:var(--t3)"')}</a>
-      </div>
-      <div class="note mt">Źródła: ${esc((d.sources.footballDataCoUk || []).map((s) => s.name + (s.lastModified ? ` (plik z ${new Date(s.lastModified).toLocaleString('pl-PL')})` : '') + (s.error ? ` – błąd: ${s.error}` : '')).join(' · '))}${d.sources.footballDataOrg?.configured === false ? ' · football-data.org: brak klucza (tylko mecze z pliku kursów)' : ''}. Pobrano ${ago(d.generatedAt)}.</div>
       ${leaguesErr.length ? `<div class="warnbox mt">Nie wczytano danych lig: ${leaguesErr.map((l) => esc(l.name)).join(', ')}.</div>` : ''}
-      ${st ? keyHint(st.integrations) : ''}
 
-      <div class="h3">${icon('spark', 15)} Model vs rynek<span class="sp"></span><a class="small" style="color:var(--acc);text-transform:none;letter-spacing:0" href="#/matches/value">Wszystkie</a></div>
-      ${signals.length ? `<div class="list">${signals.map((f) => matchRow(f)).join('')}</div>` : `<div class="card small muted">Brak meczów, w których model po kalibracji do kursu Pinnacle widzi ≥3% wartości. To normalny wynik – rynek jest efektywny.</div>`}
+      <div class="tiles mt">
+        <a class="tile" href="#/coupons"><span class="tic" style="--g1:#0a84ff;--g2:#5e5ce6">${icon('ticket', 20)}</span><b>Kupony</b><span>od ×3 do ×100</span></a>
+        <a class="tile" href="#/model"><span class="tic" style="--g1:#30d158;--g2:#0fb5a6">${icon('chart', 20)}</span><b>Model</b><span>skuteczność i backtest</span></a>
+      </div>
+
+      ${signals.length ? `<div class="h3">Okazje<span class="sp"></span><a href="#/matches/value">Wszystkie</a></div>
+      <div class="hscroll">${signals.map(oppCard).join('')}</div>
+      <div class="note mt">Model po kalibracji do kursu rynkowego widzi tu ≥3% wartości. To sygnał do sprawdzenia, nie pewny typ.</div>` : ''}
 
       <div class="h3">Dziś</div>
       ${todayList.length ? `<div class="list">${todayList.map((f) => matchRow(f)).join('')}</div>` : `<div class="card small muted">Brak meczów dziś w obsługiwanych ligach.</div>`}
@@ -47,6 +55,11 @@ export async function renderDashboard(view) {
       ${!fx.length ? empty('ball', 'Brak nadchodzących meczów w pliku źródłowym', 'football-data.co.uk publikuje plik meczów z kursami zwykle we wtorek i piątek. Dodaj darmowy klucz football-data.org, aby widzieć pełny terminarz 10 dni, albo przeanalizuj dowolną parę drużyn.', '<div class="mt"><a class="btn pri" href="#/matches/any">Analizuj dowolny mecz</a></div>') : ''}
 
       ${best.length ? `<div class="h3">Najpełniejsze dane</div><div class="list">${best.map((f) => matchRow(f, { extra: `<span class="pill">dane ${f.pred.dataScore}/100</span>` })).join('')}</div>` : ''}
+
+      <details class="src mt"><summary>${icon('info', 15)}Źródła danych${chev}</summary>
+        <div class="note mt">${esc((d.sources.footballDataCoUk || []).map((s) => s.name + (s.lastModified ? ` (plik z ${new Date(s.lastModified).toLocaleString('pl-PL')})` : '') + (s.error ? ` – błąd: ${s.error}` : '')).join(' · '))}${d.sources.footballDataOrg?.configured === false ? ' · football-data.org: brak klucza (tylko mecze z pliku kursów)' : ''}. Pobrano ${ago(d.generatedAt)}.</div>
+        ${st ? keyHint(st.integrations) : ''}
+      </details>
       ${DISCLAIMER}`;
   };
   await draw(false);

@@ -101,6 +101,19 @@ export const matchKey = (league, date, home, away) => `${league}|${date || '-'}|
 export function empty(ic, title, text, extra = '') {
   return `<div class="empty"><div class="ic">${icon(ic, 22)}</div><h3>${esc(title)}</h3><div class="small">${text}</div>${extra}</div>`;
 }
+// Team badge: initials on a colour derived from the name (no logos/IP).
+const STOP = /^(fc|cf|ac|sc|afc|ssc|as|ss|us|rc|cd|ud|sd|sv|vfb|vfl|tsg|fsv|1|the|de|la|le|real|club)$/i;
+export function crest(name, size = 28) {
+  const n = String(name || '?');
+  let h = 7;
+  for (const c of n) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const w = n.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);
+  const core = w.filter((x) => !STOP.test(x));
+  const ws = core.length ? core : w;
+  const ini = (ws.length > 1 ? ws[0][0] + ws[1][0] : (ws[0] || '?').slice(0, 3)).toUpperCase();
+  return `<span class="crest" style="--h:${Math.floor(((h * 0.6180339887) % 1) * 360)};width:${size}px;height:${size}px;font-size:${Math.max(9, Math.round(size * (ini.length > 2 ? 0.32 : 0.38)))}px" aria-hidden="true">${esc(ini)}</span>`;
+}
+
 export const DISCLAIMER = '<div class="disclaimer">MatchLens to narzędzie analityczne. Model może się mylić, sport ma dużą zmienność, prawdopodobieństwo nie jest gwarancją, a dodatnia wartość modelowa (EV) nie oznacza pewnego zysku. Nie zwiększaj stawek po przegranych i nie traktuj zakładów jako źródła dochodu. Tylko dla osób pełnoletnich. Jeśli gra wymyka się spod kontroli – skorzystaj z pomocy specjalisty.</div>';
 
 export function setTop(title, actions = '', back = false) {
