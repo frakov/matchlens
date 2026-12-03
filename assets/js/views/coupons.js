@@ -1,8 +1,9 @@
 import { $, esc, pct, f2, icon, setTop, api, store, toast, empty, fmtTime, fmtDT, dayKey, fmtDay, DISCLAIMER } from '../core.js';
-import { PRESETS, buildCoupons, couponStats, TARGETS, buildTargetCoupons, legPrice } from '../../../engine/legs.js';
+import { PRESETS, buildCoupons, couponStats, TARGETS, buildTargetCoupons, buildSuperCoupons, legPrice } from '../../../engine/legs.js';
 import { settle } from '../../../engine/settle.js';
 
-const S = { preset: 'x10', days: '7', kind: 'all', seed: 0 };
+const S = { preset: 'x10', days: '7', kind: 'all', seed: 0, mode: 'std' };
+const AI = {};
 const KINDS = [['all', 'Wszystko'], ['result', 'Wynik'], ['goals', 'Gole'], ['corners', 'Rożne'], ['cards', 'Kartki'], ['shots', 'Strzały']];
 const WINDOWS = [['1', 'Dziś'], ['3', '3 dni'], ['7', '7 dni']];
 const FACTOR = { W: (o) => o, HW: (o) => (o + 1) / 2, P: () => 1, HL: () => 0.5, L: () => 0 };
@@ -126,18 +127,20 @@ export async function renderCoupons(view, sub) {
   setTop('Kupony');
   view.innerHTML = `
     <div class="seg mt" id="cw">${WINDOWS.map(([k, l]) => `<button class="${S.days === k ? 'on' : ''}" data-w="${k}">${l}</button>`).join('')}</div>
+    <div class="seg mt" id="cm"><button class="${S.mode === 'std' ? 'on' : ''}" data-m="std">Standard</button><button class="${S.mode === 'super' ? 'on' : ''}" data-m="super">⚡ Super selekcja</button></div>
     <div class="flabel">Cel kursu</div>
     <div class="chips" id="ct">${TARGETS.map((t) => `<button class="chip ${S.preset === `x${t}` ? 'on' : ''}" data-p="x${t}">×${t}</button>`).join('')}</div>
     <div class="flabel">Rynki</div>
     <div class="chips" id="ck">${KINDS.map(([k, l]) => `<button class="chip ${S.kind === k ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
-    <div class="flabel">Gotowe zestawy</div>
-    <div class="chips" id="cp">${Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${S.preset === k ? 'on' : ''}" data-p="${k}">${p.label}</button>`).join('')}</div>
+    ${S.mode === 'std' ? `<div class="flabel">Gotowe zestawy</div>
+    <div class="chips" id="cp">${Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${S.preset === k ? 'on' : ''}" data-p="${k}">${p.label}</button>`).join('')}</div>` : ''}
     <div id="cb" class="mt"><div class="skel" style="height:200px"></div></div>
     <div id="cs"></div>
     ${DISCLAIMER}`;
   view.querySelector('#cw').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) { S.days = b.dataset.w; renderCoupons(view); } };
   const pick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.preset = b.dataset.p; renderCoupons(view); } };
-  view.querySelector('#cp').onclick = pick;
+  if (view.querySelector('#cp')) view.querySelector('#cp').onclick = pick;
+  view.querySelector('#cm').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) { S.mode = b.dataset.m; S.seed = 0; if (S.mode === 'super' && !/^x\d+$/.test(S.preset)) S.preset = 'x20'; renderCoupons(view); } };
   view.querySelector('#ck').onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { S.kind = b.dataset.k; S.seed = 0; renderCoupons(view); } };
   view.querySelector('#ct').onclick = pick;
   savedSection();
@@ -149,7 +152,9 @@ export async function renderCoupons(view, sub) {
   const legs = data.legs.filter((l) => (S.days === '1' ? dayKey(l.ts) === today : true) && (S.kind === 'all' || l.kind === S.kind));
   const target = /^x(\d+)$/.test(S.preset) ? Number(S.preset.slice(1)) : null;
   const P = target ? { desc: `Kupon z kursem łącznym ok. ×${target}. Pierwszeństwo mają zdarzenia z dodatnią wartością potwierdzoną kursem rynkowym (+EV), potem te sprawdzone xG, na końcu prognozy samego modelu. Kurs z „~” to szacunek kursu u bukmachera (model + typowa marża) – sprawdź realny kurs przed postawieniem.` } : PRESETS[S.preset];
-  const coupons = target ? buildTargetCoupons(legs, target, { count: 5, now, seed: S.seed }) : buildCoupons(legs, S.preset, { count: 3, now });
+  const sup = S.mode === 'super' && target;
+  const coupons = sup ? buildSuperCoupons(legs, target, { count: 5, now, seed: S.seed }) : target ? buildTargetCoupons(legs, target, { count: 5, now, seed: S.seed }) : buildCoupons(legs, S.preset, { count: 3, now });
+  if (sup) P.desc = `Super selekcja ×${target}: tylko zdarzenia, w których niezależne sygnały się zgadzają – model i kurs rynkowy (różnica ≤4 pp) albo model i xG – przy confidence ≥7 i min. 10 meczach historii. Bez kartek (największa losowość). Każdy kupon możesz dodatkowo sprawdzić przez AI, które wyszukuje aktualne składy, kontuzje i newsy.`;
   const matches = new Set(legs.map((l) => l.matchId)).size;
   $('#cb').innerHTML = `
     ${target && target >= 10 ? `<div class="warnbox">×${target} wchodzi średnio raz na ok. ${target} prób. Graj tylko kwotą, którą możesz stracić.</div>` : ''}
@@ -158,6 +163,7 @@ export async function renderCoupons(view, sub) {
     <div class="mt">${coupons.length ? coupons.map((c, i) => couponCard(c, i)).join('') : empty('ticket', 'Brak kuponu spełniającego kryteria', matches ? 'W tym oknie nie ma wystarczająco wielu zdarzeń o tej charakterystyce z różnych meczów. Wybierz dłuższe okno lub inny typ kuponu.' : 'Brak nadchodzących meczów w źródle danych dla tego okna. Dodaj klucz football-data.org, aby widzieć terminarz na 10 dni.')}</div>
     ${data.skipped?.length ? `<div class="note mt">Pominięte: ${data.skipped.length} (brak danych historycznych drużyny).</div>` : ''}`;
   const sh = $('#c-shuffle'); if (sh) sh.onclick = () => { S.seed++; renderCoupons(view); };
+  $('#cb').querySelectorAll('[data-ai]').forEach((b) => (b.onclick = () => aiCheck(coupons[+b.dataset.ai], +b.dataset.ai)));
   $('#cb').querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => addToSlip(coupons[+b.dataset.add].legs)));
   $('#cb').querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(coupons[+b.dataset.copy].legs)));
   $('#cb').querySelectorAll('[data-save]').forEach((b) => (b.onclick = () => { saveCoupon(coupons[+b.dataset.save].legs); savedSection(); }));
@@ -170,12 +176,37 @@ function couponCard(c, i) {
       <div class="right"><div class="big" style="font-size:24px">${pct(c.p, c.p < 0.1 ? 1 : 0)}</div><div class="cap">szansa · 1 na ${Math.max(1, Math.round(1 / c.p))}</div></div></div>`
     : `<div class="hd"><div class="grow"><div class="big">${pct(c.p, 0)}</div><div class="cap">szansa wejścia</div></div>
       <div class="right"><div class="big" style="font-size:24px">${f2(c.minOdds)}</div><div class="cap">min. kurs łączny</div></div></div>`;
-  return `<div class="coupon">
-    ${head}
+  const badge = c.superLevel ? `<div class="superbadge">⚡ Super selekcja${c.superLevel === 2 ? ' · wszystkie zdarzenia potwierdzone 2 sygnałami' : ' · luźniejsze kryteria (za mało mocnych zdarzeń)'}</div>` : '';
+  return `<div class="coupon${c.superLevel ? ' super' : ''}">
+    ${badge}${head}
     ${c.legs.map((l) => legHtml(l)).join('')}
     <div class="ft"><span class="info">${c.target ? `${c.valueLegs}/${c.legs.length} z dodatnią wartością${c.modelLegs ? ` · ${c.modelLegs} tylko z modelu` : ''} · ` : ''}Kurs uczciwy ${f2(c.fair)} · ${days.length > 1 ? `${days.length} dni` : fmtDay(c.legs[0].ts)}</span>
-      <button class="btn sm" data-copy="${i}">Kopiuj</button><button class="btn sm" data-save="${i}">Zapisz</button><button class="btn sm pri" data-add="${i}">${icon('plus', 14)}Dodaj</button></div>
+      ${c.target ? `<button class="btn sm" data-ai="${i}">✨ AI sprawdź</button>` : ''}<button class="btn sm" data-copy="${i}">Kopiuj</button><button class="btn sm" data-save="${i}">Zapisz</button><button class="btn sm pri" data-add="${i}">${icon('plus', 14)}Dodaj</button></div>
+    <div class="aiout" id="ai-${i}">${AI[c.sig] ? aiHtml(AI[c.sig]) : ''}</div>
   </div>`;
+}
+
+const aiHtml = (r) => (r.loading ? '<div class="skel" style="height:90px;margin:0 16px 16px"></div>' : `<div class="aibox"><div class="aihd">✨ Weryfikacja AI${r.model ? ` · ${esc(r.model)}` : ''}</div><div class="aitxt">${esc(r.text)}</div>${r.sources?.length ? `<div class="aisrc">${r.sources.slice(0, 6).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || new URL(s.url).host)}</a>`).join('')}</div>` : ''}</div>`);
+
+async function aiCheck(c, i) {
+  const el = document.getElementById(`ai-${i}`);
+  AI[c.sig] = { loading: true }; el.innerHTML = aiHtml(AI[c.sig]);
+  const legs = c.legs.map((l, k) => `${k + 1}. ${l.home} – ${l.away} (${l.leagueName || l.league}, ${new Date(l.ts).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw' })}): ${l.label} | model ${Math.round(l.p * 100)}%${l.pMkt != null ? `, rynek ${Math.round(l.pMkt * 100)}%` : ''}${l.pXg != null ? `, xG ${Math.round(l.pXg * 100)}%` : ''} | kurs ${l.odds ? l.odds : `~${legPrice(l)} (szac.)`}, min ${l.minOdds}`).join('\n');
+  const question = `Zweryfikuj ten kupon (kurs łączny ok. ×${c.price}) jak zawodowy analityk, któremu zależy na wyniku.
+Dla KAŻDEGO zdarzenia wyszukaj najnowsze informacje z ostatnich 72 h: przewidywane składy, kontuzje, zawieszenia, rotacja (puchary w tygodniu), motywacja, zmiana trenera, pogoda. Daj werdykt w jednej linii: ✅ OK / ⚠️ RYZYKO / ❌ WYMIEŃ + krótko dlaczego (konkretny fakt i źródło).
+Na końcu: które zdarzenia wymienić i na co (inne zdarzenie z tego samego meczu albo usunąć), oraz ogólna ocena kuponu w 2 zdaniach.
+Nie wymyślaj faktów – jeśli czegoś nie znalazłeś, napisz „brak świeżych informacji”. Nie używaj słowa „pewniak”.
+
+Zdarzenia:
+${legs}`;
+  try {
+    const r = await api('ask', { method: 'POST', body: { question, context: { type: 'coupon', target: c.target, price: c.price, legs: c.legs.map((l) => ({ match: `${l.home} – ${l.away}`, league: l.league, ts: l.ts, pick: l.label, p: l.p, pMkt: l.pMkt, pXg: l.pXg, odds: l.odds, minOdds: l.minOdds, basis: l.basis })) } } });
+    AI[c.sig] = { text: r.answer, model: r.model, sources: r.sources || [] };
+  } catch (e) {
+    AI[c.sig] = { text: e.status === 501 ? 'AI wymaga klucza GEMINI_API_KEY (darmowy) – dodaj go w Vercel → Settings → Environment Variables.' : `Błąd AI: ${e.message}`, sources: [] };
+  }
+  const box = document.getElementById(`ai-${i}`);
+  if (box) box.innerHTML = aiHtml(AI[c.sig]);
 }
 
 async function savedSection() {

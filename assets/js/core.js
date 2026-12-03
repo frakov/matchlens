@@ -41,13 +41,39 @@ export const settings = () => ({ autoRefresh: true, alerts: false, refBook: 'bes
 
 // ---- API ----
 const mem = new Map();
-export async function api(path, { ttl = 60000, force = false, method = 'GET', body } = {}) {
+// ---- password gate (server env APP_PASSWORD) ----
+const appKey = () => { try { return localStorage.getItem('ml:appkey') || ''; } catch { return ''; } };
+let loginP = null;
+function askPassword(msg) {
+  if (loginP) return loginP;
+  loginP = new Promise((resolve) => {
+    const d = document.createElement('div');
+    d.className = 'gate';
+    d.innerHTML = `<form class="gate-box"><div class="gate-ic">${icon('lock', 28)}</div><h2>MatchLens</h2><p>${msg || 'Podaj hasło, aby wejść.'}</p>
+      <input class="inp" type="password" autocomplete="current-password" placeholder="Hasło" required><button class="btn pri full">Wejdź</button><div class="gate-err"></div></form>`;
+    document.body.appendChild(d);
+    const f = d.querySelector('form'), inp = d.querySelector('input'), err = d.querySelector('.gate-err');
+    setTimeout(() => inp.focus(), 50);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = inp.value;
+      const r = await fetch('/api/status', { headers: { 'x-app-key': v } }).catch(() => null);
+      if (r && r.ok) { try { localStorage.setItem('ml:appkey', v); } catch {} d.remove(); loginP = null; resolve(); }
+      else { const j = await r?.json().catch(() => ({})); err.textContent = j?.error && r.status === 429 ? j.error : 'Złe hasło.'; inp.select(); }
+    };
+  });
+  return loginP;
+}
+
+export async function api(path, { ttl = 60000, force = false, method = 'GET', body } = {}, retry = true) {
   const key = method + path;
   const hit = mem.get(key);
   if (!force && hit && Date.now() - hit.t < ttl) return hit.v;
-  const r = await fetch(`/api/${path}`, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const headers = { ...(body ? { 'content-type': 'application/json' } : {}), ...(appKey() ? { 'x-app-key': appKey() } : {}) };
+  const r = await fetch(`/api/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
   let j;
   try { j = await r.json(); } catch { throw new Error(`Błąd serwera (${r.status})`); }
+  if (r.status === 401 && j?.auth && retry) { await askPassword(appKey() ? 'Hasło się zmieniło – podaj nowe.' : ''); return api(path, { ttl, force, method, body }, false); }
   if (!r.ok) { const e = new Error(j.error || `HTTP ${r.status}`); e.status = r.status; e.data = j; throw e; }
   if (method === 'GET') mem.set(key, { t: Date.now(), v: j });
   return j;
@@ -64,6 +90,7 @@ export function toast(msg, ms = 2600) {
 
 // ---- icons (stroke, 1.8) ----
 const P = {
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
   star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',

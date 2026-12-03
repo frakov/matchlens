@@ -59,7 +59,7 @@ export function fixtureLegs(ctx, fx, odds) {
       id: l.id, kind: l.kind, kindLabel: KIND[l.kind], label: l.label,
       p: round(l.p, 4), pMkt: l.pMkt != null ? round(l.pMkt, 4) : null, pXg: l.pXg != null ? round(l.pXg, 4) : null,
       pUse: round(pUse, 4), fair: round(fair, 2), minOdds, odds: o, oddsSrc: o ? 'najlepszy kurs rynku' : null,
-      ev: o ? round(pUse * o - 1, 4) : null, conf: Math.max(1, Math.min(10, conf)), basis,
+      ev: o ? round(pUse * o - 1, 4) : null, conf: Math.max(1, Math.min(10, conf)), basis, games,
       est: o || estPrice(l.p, l.kind), price: o || minOdds, edge: o ? round(pUse * o - 1, 4) : round(pUse * minOdds - 1, 4),
     });
   };
@@ -189,7 +189,7 @@ function legValue(l) {
 // minimum acceptable odds, which bookmakers usually do not offer.
 export const legPrice = (l) => l.odds || l.est || l.minOdds;
 
-function beamOnce(pool, target, maxLegs) {
+function beamOnce(pool, target, maxLegs, legPen = 0.015) {
   const T = lg(target), lo = lg(target * 0.8), hi = lg(target * 1.3);
   let beam = [{ legs: [], matches: new Set(), so: 0, sv: 0, model: 0 }];
   const done = [];
@@ -204,32 +204,66 @@ function beamOnce(pool, target, maxLegs) {
         if (so >= lo) done.push(ns); else next.push(ns);
       }
     }
-    next.sort((a, b) => (b.sv - 0.02 * b.legs.length) / Math.max(0.3, b.so / T) - (a.sv - 0.02 * a.legs.length) / Math.max(0.3, a.so / T));
-    beam = next.slice(0, 80);
+    // rank partial coupons by value plus progress towards the target (additive,
+    // so it works for positive and negative leg values alike)
+    const rank = (x) => x.sv - 0.02 * x.legs.length + 0.12 * Math.min(1, x.so / T);
+    next.sort((a, b) => rank(b) - rank(a));
+    beam = next.slice(0, 60);
   }
-  const score = (s) => s.sv - 0.015 * s.legs.length - 0.5 * Math.abs(s.so - T);
+  const score = (s) => s.sv - legPen * s.legs.length - 0.5 * Math.abs(s.so - T);
   done.sort((a, b) => score(b) - score(a));
   return done[0] || null;
+}
+
+// ---------- Super selekcja ----------
+// Strict filter: only legs where independent signals agree – model vs market
+// (≤4 pp) or model vs xG-only model – with enough history and confidence.
+// Cards (highest variance) are excluded. Level 2 = strict, 1 = relaxed fallback.
+export function isSuper(l, level = 2) {
+  if (l.kind === 'cards') return false;
+  const minConf = level >= 2 ? 7 : 6, minGames = level >= 2 ? 10 : 6;
+  if ((l.conf ?? 0) < minConf || (l.games ?? 99) < minGames || l.pUse < 0.4) return false;
+  if (l.pMkt != null) return Math.abs(l.p - l.pMkt) <= (level >= 2 ? 0.04 : 0.06) && (l.ev == null || l.ev > -0.03);
+  if (l.pXg != null) return Math.abs(l.p - l.pXg) <= (level >= 2 ? 0.04 : 0.06);
+  return level < 2 && l.kind !== 'shots';
+}
+// Strength of a leg: agreement of signals + confidence + value.
+export function superValue(l) {
+  const agree = l.pMkt != null ? 1 - Math.abs(l.p - l.pMkt) / 0.04 : l.pXg != null ? 1 - Math.abs(l.p - l.pXg) / 0.04 : 0;
+  const ev = l.ev != null ? Math.max(-0.03, Math.min(0.1, l.ev)) : -0.01;
+  return 0.03 * agree + 0.01 * ((l.conf || 5) - 6) + ev + (l.pMkt != null ? 0.02 : 0);
+}
+export function buildSuperCoupons(legs, target, opts = {}) {
+  let out = buildTargetCoupons(legs, target, { ...opts, strict: 2 });
+  let level = 2;
+  if (out.length < 2) { out = buildTargetCoupons(legs, target, { ...opts, strict: 1 }); level = 1; }
+  return out.map((c) => ({ ...c, superLevel: level }));
 }
 
 // Builds `count` different coupons: each next one penalises legs and matches
 // already used, so the set is varied. `seed` > 0 adds random variety
 // ("Inne kupony"); `kinds` limits markets; `exclude` drops chosen legs.
-export function buildTargetCoupons(legs, target, { count = 5, now = Date.now(), maxLegs = 12, kinds = null, seed = 0, exclude = null } = {}) {
+export function buildTargetCoupons(legs, target, { count = 5, now = Date.now(), maxLegs = 12, kinds = null, seed = 0, exclude = null, strict = false } = {}) {
   const R = seed ? rng(seed * 7919 + target) : null;
   const base = legs
-    .filter((l) => l.ts > now + 10 * 60000 && (!kinds || kinds.includes(l.kind)) && !exclude?.has(`${l.matchId}|${l.id}`))
+    .filter((l) => l.ts > now + 10 * 60000 && (!kinds || kinds.includes(l.kind)) && !exclude?.has(`${l.matchId}|${l.id}`) && (!strict || isSuper(l, strict)))
     .map((l) => ({ l, price: legPrice(l) }))
     .filter((x) => x.price >= 1.12 && x.price <= Math.max(4, target / 2))
-    .map((x) => ({ ...x, lo: lg(x.price), v0: legValue(x.l) + (R ? (R() - 0.5) * 0.08 : 0) }));
+    .map((x) => ({ ...x, lo: lg(x.price), v0: (strict ? superValue(x.l) : legValue(x.l)) + (R ? (R() - 0.5) * 0.08 : 0) }));
+  // keep only the best few legs of every match, so the pool spans many matches
+  // (otherwise fixtures with market odds fill the pool and long coupons fail)
+  const perMatch = {};
+  base.sort((a, b) => b.v0 - a.v0);
+  const spread = base.filter((c) => { const k = `${c.l.matchId}|${c.price >= 1.6 ? 'h' : 'l'}`; return (perMatch[k] = (perMatch[k] || 0) + 1) <= 2; });
+  base.length = 0; base.push(...spread);
   const usedLeg = new Map(), usedMatch = new Map();
   const out = [], sigs = new Set();
   for (let k = 0; k < count * 2 && out.length < count; k++) {
     const pool = base
       .map((c) => ({ ...c, v: c.v0 - 0.06 * (usedLeg.get(`${c.l.matchId}|${c.l.id}`) || 0) - 0.02 * (usedMatch.get(c.l.matchId) || 0) }))
       .sort((a, b) => b.v - a.v)
-      .slice(0, 140);
-    const s = beamOnce(pool, target, maxLegs);
+      .slice(0, 180);
+    const s = beamOnce(pool, target, maxLegs, strict ? 0.03 : 0.015);
     if (!s) break;
     const keys = s.legs.map((l) => `${l.matchId}|${l.id}`);
     keys.forEach((x) => usedLeg.set(x, (usedLeg.get(x) || 0) + 1));

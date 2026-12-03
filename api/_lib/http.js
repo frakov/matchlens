@@ -1,6 +1,7 @@
 // Server utilities: in-memory TTL cache with request coalescing, fetch with timeout,
 // JSON responses with CDN cache headers, input validation, naive rate limiting.
 import { LEAGUES } from '../../engine/leagues.js';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 const CACHE = globalThis.__ML_CACHE ||= new Map();
 const INFLIGHT = globalThis.__ML_INFLIGHT ||= new Map();
@@ -60,7 +61,9 @@ export async function fetchJSON(url, opts) {
 export function send(res, status, data, { sMaxAge = 0, swr = 0 } = {}) {
   res.statusCode = status;
   res.setHeader('content-type', 'application/json; charset=utf-8');
-  res.setHeader('cache-control', sMaxAge ? `public, s-maxage=${sMaxAge}, stale-while-revalidate=${swr || sMaxAge * 2}` : 'no-store');
+  // With a password set, never let the CDN share responses between visitors.
+  const priv = !!(process.env.APP_PASSWORD || '').trim();
+  res.setHeader('cache-control', !sMaxAge ? 'no-store' : priv ? 'private, no-store' : `public, s-maxage=${sMaxAge}, stale-while-revalidate=${swr || sMaxAge * 2}`);
   res.setHeader('x-content-type-options', 'nosniff');
   res.end(JSON.stringify(data));
 }
@@ -95,8 +98,26 @@ export function vDate(v, required = false) {
 }
 
 const BUCKET = globalThis.__ML_RL ||= new Map();
+// Optional password (env APP_PASSWORD). The client sends it in the x-app-key
+// header. Checked here because every endpoint calls rateLimit() first.
+const sha = (v) => createHash('sha256').update(String(v)).digest();
+export function authOk(req) {
+  const pw = (process.env.APP_PASSWORD || '').trim();
+  if (!pw) return true;
+  const got = String(req.headers['x-app-key'] || '');
+  return timingSafeEqual(sha(got), sha(pw));
+}
 export function rateLimit(req, res, { key = 'g', max = 120, windowMs = 60000 } = {}) {
   const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'local';
+  if (!authOk(req)) {
+    const fk = `auth|${ip}`, now0 = Date.now();
+    const f = BUCKET.get(fk) || { n: 0, reset: now0 + 10 * 60000 };
+    if (now0 > f.reset) { f.n = 0; f.reset = now0 + 10 * 60000; }
+    if (req.headers['x-app-key']) f.n++;
+    BUCKET.set(fk, f);
+    send(res, f.n > 20 ? 429 : 401, { error: f.n > 20 ? 'Za dużo błędnych prób hasła – odczekaj 10 minut.' : 'Wymagane hasło.', auth: true });
+    return false;
+  }
   const k = `${key}|${ip}`;
   const now = Date.now();
   const b = BUCKET.get(k) || { n: 0, reset: now + windowMs };

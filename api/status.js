@@ -13,7 +13,8 @@ async function probe(fn) {
 }
 
 export default async function handler(req, res) {
-  const base = { app: 'MatchLens', version: '0.3.1', integrations: integrations(), leagues: Object.entries(LEAGUES).map(([code, l]) => ({ code, ...l })), time: Date.now() };
+  if (!q(req).check && !rateLimit(req, res, { key: 'st', max: 60 })) return;
+  const base = { app: 'MatchLens', version: '0.6.0', integrations: integrations(), leagues: Object.entries(LEAGUES).map(([code, l]) => ({ code, ...l })), time: Date.now() };
   if (!q(req).check) return send(res, 200, base, { sMaxAge: 60 });
   if (!rateLimit(req, res, { key: 'chk', max: 6 })) return;
   const FD = env('FD_BASE') || 'https://www.football-data.co.uk';
