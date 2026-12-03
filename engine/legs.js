@@ -196,7 +196,6 @@ export function buildTargetCoupons(legs, target, { count = 3, now = Date.now(), 
         if (st.matches.has(c.l.matchId)) continue;
         if (st.legs.length && c.l === st.legs[st.legs.length - 1]) continue;
         const model = st.model + (c.l.basis === 'tylko model' ? 1 : 0);
-        if (model > 1) continue; // at most one model-only leg per long coupon
         const so = st.so + c.lo;
         if (so > hi) continue;
         const ns = { legs: [...st.legs, c.l], matches: new Set([...st.matches, c.l.matchId]), so, sv: st.sv + c.v, model };
@@ -217,7 +216,7 @@ export function buildTargetCoupons(legs, target, { count = 3, now = Date.now(), 
     const legsSorted = [...s.legs].sort((a, b) => a.ts - b.ts);
     const st = couponStats(legsSorted);
     const price = legsSorted.reduce((p, l) => p * l.price, 1);
-    out.push({ sig: [...keys].sort().join('#'), ...st, price: round(price, 2), target, valueLegs: legsSorted.filter((l) => l.ev != null && l.ev > 0).length });
+    out.push({ sig: [...keys].sort().join('#'), ...st, price: round(price, 2), target, valueLegs: legsSorted.filter((l) => l.ev != null && l.ev > 0).length, modelLegs: s.model });
     if (out.length >= count) break;
   }
   return out;

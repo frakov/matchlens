@@ -41,7 +41,7 @@ async function load(force) {
   const date = fx.date;
   const liveWindow = fx.ts && Date.now() > fx.ts - 15 * 60000 && Date.now() < fx.ts + 30 * 3600000 && !M.data.result;
   const jobs = [
-    liveWindow && date ? api(`livescore?${qs}&date=${date}&ts=${fx.ts}`, { ttl: 20000, force }).then((s) => (M.score = s)).catch(() => {}) : Promise.resolve(),
+    liveWindow && date ? api(`livescore?${qs}&date=${date}&ts=${fx.ts}`, { ttl: 20000, force }).then((s) => (M.score = s)).catch((e) => (M.score = { status: 'unknown', score: null, errors: [e.message] })) : Promise.resolve(),
     date ? api(`live?${qs}&date=${date}&ts=${fx.ts || ''}`, { ttl: 2 * 60000, force }).then((l) => (M.live = l)).catch((e) => (M.live = { error: e.message })) : Promise.resolve(),
     Promise.allSettled([api(`news?team=${encodeURIComponent(fx.home)}&league=${p.league}`, { ttl: 15 * 60000, force }), api(`news?team=${encodeURIComponent(fx.away)}&league=${p.league}`, { ttl: 15 * 60000, force })]).then(([a, b]) => {
       M.news = { home: a.status === 'fulfilled' ? a.value : { error: a.reason?.message, items: [] }, away: b.status === 'fulfilled' ? b.value : { error: b.reason?.message, items: [] } };
@@ -278,7 +278,7 @@ function liveLabel() {
 function liveCard() {
   const s = M.score;
   if (!s || !s.score || !['live', 'ht', 'ft'].includes(s.status)) {
-    if (M.data.fixture.ts && Date.now() > M.data.fixture.ts && !M.data.result) return `<div class="card small muted">Mecz trwa lub się zakończył, ale żadne źródło nie podało jeszcze wyniku${s?.errors?.length ? ` (${esc(s.errors.join('; '))})` : ''}. Wynik na żywo: Premier League z danych FPL (bez klucza), pozostałe ligi z football-data.org (klucz FOOTBALL_DATA_ORG_KEY).</div>`;
+    if (M.data.fixture.ts && Date.now() > M.data.fixture.ts && !M.data.result) return `<div class="card small muted">Mecz trwa lub się zakończył, ale żadne źródło nie podało jeszcze wyniku.${s?.errors?.length ? `<br>Błędy: ${esc(s.errors.join('; '))}` : ''}${s?.trace?.length ? `<br>Źródła: ${esc(s.trace.join(' · '))}` : ''}${s?.status && s.status !== 'unknown' ? `<br>Status: ${esc(s.status)}` : ''}${!s ? '<br>Brak odpowiedzi z serwera.' : ''} Wynik na żywo: Premier League z danych FPL (bez klucza), pozostałe ligi z football-data.org (klucz FOOTBALL_DATA_ORG_KEY).</div>`;
     return '';
   }
   const an = M.rep.analysis, pre = an.main;

@@ -144,7 +144,7 @@ export async function renderCoupons(view, sub) {
   const today = dayKey(now);
   const legs = data.legs.filter((l) => (S.days === '1' ? dayKey(l.ts) === today : true));
   const target = /^x(\d+)$/.test(S.preset) ? Number(S.preset.slice(1)) : null;
-  const P = target ? { desc: `Kupon z kursem łącznym ok. ×${target}. Pierwszeństwo mają zdarzenia z dodatnią wartością potwierdzoną kursem rynkowym (+EV); maks. 1 zdarzenie oparte tylko na modelu.` } : PRESETS[S.preset];
+  const P = target ? { desc: `Kupon z kursem łącznym ok. ×${target}. Pierwszeństwo mają zdarzenia z dodatnią wartością potwierdzoną kursem rynkowym (+EV), potem te sprawdzone xG, na końcu prognozy samego modelu. Przy zdarzeniach bez kursu rynkowego graj tylko, gdy bukmacher daje co najmniej kurs minimalny.` } : PRESETS[S.preset];
   const coupons = target ? buildTargetCoupons(legs, target, { count: 3, now }) : buildCoupons(legs, S.preset, { count: 3, now });
   const matches = new Set(legs.map((l) => l.matchId)).size;
   $('#cb').innerHTML = `
@@ -167,7 +167,7 @@ function couponCard(c, i) {
   return `<div class="coupon">
     ${head}
     ${c.legs.map((l) => legHtml(l)).join('')}
-    <div class="ft"><span class="info">${c.target ? `${c.valueLegs}/${c.legs.length} zdarzeń z dodatnią wartością · ` : ''}Kurs uczciwy ${f2(c.fair)} · ${days.length > 1 ? `${days.length} dni` : fmtDay(c.legs[0].ts)}</span>
+    <div class="ft"><span class="info">${c.target ? `${c.valueLegs}/${c.legs.length} z dodatnią wartością${c.modelLegs ? ` · ${c.modelLegs} tylko z modelu` : ''} · ` : ''}Kurs uczciwy ${f2(c.fair)} · ${days.length > 1 ? `${days.length} dni` : fmtDay(c.legs[0].ts)}</span>
       <button class="btn sm" data-copy="${i}">Kopiuj</button><button class="btn sm" data-save="${i}">Zapisz</button><button class="btn sm pri" data-add="${i}">${icon('plus', 14)}Dodaj</button></div>
   </div>`;
 }
