@@ -1,0 +1,180 @@
+import { $, esc, pct, f2, icon, setTop, api, store, toast, empty, fmtTime, fmtDT, dayKey, fmtDay, DISCLAIMER } from '../core.js';
+import { PRESETS, buildCoupons, couponStats } from '../../../engine/legs.js';
+import { settle } from '../../../engine/settle.js';
+
+const S = { preset: 'boost', days: '7' };
+const WINDOWS = [['1', 'Dziś'], ['3', '3 dni'], ['7', '7 dni']];
+const FACTOR = { W: (o) => o, HW: (o) => (o + 1) / 2, P: () => 1, HL: () => 0.5, L: () => 0 };
+
+// ---------- slip (my coupon) ----------
+export const slip = () => store.get('slip', []);
+function setSlip(s) { store.set('slip', s); window.dispatchEvent(new Event('slip')); }
+export function addToSlip(legs) {
+  const s = slip();
+  let added = 0;
+  for (const l of [].concat(legs)) {
+    if (s.some((x) => x.matchId === l.matchId && x.id === l.id)) continue;
+    s.push({ ...l, userOdds: l.userOdds || null });
+    added++;
+  }
+  setSlip(s);
+  toast(added ? `Dodano do kuponu (${s.length})` : 'To zdarzenie już jest na kuponie');
+}
+
+export function mountFab() {
+  let b = document.getElementById('fab');
+  const n = slip().length;
+  if (!n || location.hash.startsWith('#/settings')) { b?.remove(); return; }
+  if (!b) {
+    b = document.createElement('button');
+    b.id = 'fab'; b.className = 'fab';
+    b.onclick = openSlip;
+    document.body.appendChild(b);
+  }
+  b.innerHTML = `${icon('ticket', 18)}Mój kupon <span class="n">${n}</span>`;
+}
+
+const legHtml = (l, { input = false, rm = false, status = null } = {}) => `
+  <div class="leg">
+    <div class="lt"><b>${esc(l.label)}</b><span>${esc(l.home)} – ${esc(l.away)} · ${l.ts ? `${fmtTime(l.ts)}, ${new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', timeZone: 'Europe/Warsaw' }).format(l.ts)}` : ''}${l.basis === 'tylko model' ? ' · tylko model' : ''}</span></div>
+    <div class="lp">${status ? `<span class="status ${status[0]}">${{ W: 'wygrane', HW: 'pół-wygrana', P: 'zwrot', HL: 'pół-przegrana', L: 'przegrane' }[status] || ''}</span>` : `<b>${pct(l.pUse, 0)}</b><span>min ${f2(l.minOdds)}${l.odds ? ` · rynek ${f2(l.odds)}` : ''}</span>`}</div>
+    ${input ? `<input class="odds-in" inputmode="decimal" placeholder="kurs" value="${l.userOdds || ''}" data-uo="${esc(l.matchId)}|${esc(l.id)}" aria-label="Twój kurs">` : ''}
+    ${rm ? `<button class="iconbtn" data-rm="${esc(l.matchId)}|${esc(l.id)}" aria-label="Usuń">${icon('trash', 18)}</button>` : ''}
+  </div>`;
+
+function slipSummary(s) {
+  const st = couponStats(s);
+  const low = s.filter((l) => l.userOdds && l.userOdds < l.minOdds);
+  return `
+    <div class="grid g3 mt">
+      <div class="card kpi"><div class="v">${pct(st.p, 0)}</div><div class="l">szansa wejścia</div></div>
+      <div class="card kpi"><div class="v">${f2(st.fair)}</div><div class="l">kurs uczciwy</div></div>
+      <div class="card kpi"><div class="v">${st.odds ? f2(st.odds) : '—'}</div><div class="l">${st.odds ? `Twój kurs · EV ${st.ev > 0 ? '+' : ''}${pct(st.ev, 0)}` : 'wpisz kursy'}</div></div>
+    </div>
+    ${st.sameMatch ? '<div class="warnbox mt">Dwa zdarzenia z tego samego meczu są ze sobą powiązane – rzeczywista szansa różni się od iloczynu. Lepiej zostawić jedno.</div>' : ''}
+    ${low.length ? `<div class="warnbox mt">Za niski kurs: ${low.map((l) => esc(l.label)).join(', ')}. Poniżej kursu minimalnego to zdarzenie obniża wartość kuponu.</div>` : ''}
+    <div class="note mt">Szansa = iloczyn ostrożnych prawdopodobieństw (model uśredniony z rynkiem lub z marginesem). Minimalny kurs kuponu: <b>${f2(st.minOdds)}</b>.</div>`;
+}
+
+function openSlip() {
+  closeSheet();
+  const bg = Object.assign(document.createElement('div'), { className: 'sheet-bg', id: 'sheet-bg' });
+  const sh = Object.assign(document.createElement('div'), { className: 'sheet', id: 'sheet' });
+  bg.onclick = closeSheet;
+  document.body.append(bg, sh);
+  const draw = () => {
+    const s = slip();
+    if (!s.length) { closeSheet(); mountFab(); return; }
+    sh.innerHTML = `<div class="grab"></div>
+      <div class="row"><div class="grow" style="font:700 22px var(--display)">Mój kupon</div><button class="btn sm ghost" id="sl-clr">Wyczyść</button></div>
+      <div class="coupon mt">${s.map((l) => legHtml(l, { input: true, rm: true })).join('')}</div>
+      ${slipSummary(s)}
+      <div class="grid g2 mt"><button class="btn" id="sl-copy">${icon('share', 16)}Kopiuj</button><button class="btn pri" id="sl-save">Zapisz kupon</button></div>
+      <div class="note mt">Wpisz kursy z Superbet przy każdym zdarzeniu – policzę łączny kurs i wartość. Zapisany kupon rozliczy się automatycznie po meczach.</div>`;
+    sh.querySelectorAll('[data-uo]').forEach((i) => i.addEventListener('change', () => {
+      const v = parseFloat(i.value.replace(',', '.'));
+      const s2 = slip().map((l) => (`${l.matchId}|${l.id}` === i.dataset.uo ? { ...l, userOdds: v > 1 ? v : null } : l));
+      store.set('slip', s2); draw();
+    }));
+    sh.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => { setSlip(slip().filter((l) => `${l.matchId}|${l.id}` !== b.dataset.rm)); draw(); }));
+    sh.querySelector('#sl-clr').onclick = () => { setSlip([]); closeSheet(); };
+    sh.querySelector('#sl-copy').onclick = () => copyText(s);
+    sh.querySelector('#sl-save').onclick = () => { saveCoupon(slip()); setSlip([]); closeSheet(); if (location.hash.startsWith('#/coupons')) renderCoupons(document.getElementById('view')); };
+  };
+  draw();
+}
+function closeSheet() { document.getElementById('sheet')?.remove(); document.getElementById('sheet-bg')?.remove(); }
+
+function copyText(legs) {
+  const st = couponStats(legs);
+  const txt = legs.map((l) => `${l.home} – ${l.away}: ${l.label} (min ${f2(l.minOdds)}${l.userOdds ? `, kurs ${l.userOdds}` : ''})`).join('\n') + `\nSzansa ~${pct(st.p, 0)} · kurs uczciwy ${f2(st.fair)}`;
+  navigator.clipboard?.writeText(txt).then(() => toast('Skopiowano kupon'), () => toast('Nie udało się skopiować'));
+}
+
+function saveCoupon(legs) {
+  const all = store.get('coupons', []);
+  all.unshift({ id: Date.now().toString(36), savedAt: Date.now(), legs });
+  store.set('coupons', all.slice(0, 100));
+  toast('Zapisano kupon – rozliczy się po meczach');
+}
+
+async function settleSaved(list) {
+  const now = Date.now();
+  const need = {};
+  for (const c of list) for (const l of c.legs) if (l.ts < now - 2.5 * 3600000) (need[l.league] ||= []).push(l.date || new Date(l.ts).toISOString().slice(0, 10));
+  const res = {};
+  await Promise.all(Object.entries(need).map(async ([lg, dates]) => {
+    try { res[lg] = (await api(`results?league=${lg}&since=${dates.sort()[0]}`, { ttl: 30 * 60000 })).results; } catch { res[lg] = []; }
+  }));
+  return list.map((c) => {
+    const st = c.legs.map((l) => {
+      const r = (res[l.league] || []).find((m) => m.home === l.home && m.away === l.away && Math.abs(Date.parse(m.date) - l.ts) < 3 * 86400000);
+      return r ? settle(l.id, r) : null;
+    });
+    const done = st.every(Boolean);
+    const lost = st.includes('L');
+    const odds = c.legs.every((l) => l.userOdds > 1) ? c.legs.reduce((s, l) => s * l.userOdds, 1) : null;
+    const factor = done && odds ? c.legs.reduce((s, l, i) => s * FACTOR[st[i]](l.userOdds), 1) : null;
+    return { ...c, st, status: lost ? 'L' : done ? (factor != null && factor < odds - 1e-9 ? 'P' : 'W') : 'pending', odds, factor };
+  });
+}
+
+// ---------- view ----------
+export async function renderCoupons(view, sub) {
+  if (sub && PRESETS[sub]) S.preset = sub;
+  setTop('Kupony');
+  view.innerHTML = `
+    <div class="seg mt" id="cw">${WINDOWS.map(([k, l]) => `<button class="${S.days === k ? 'on' : ''}" data-w="${k}">${l}</button>`).join('')}</div>
+    <div class="chips mt" id="cp">${Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${S.preset === k ? 'on' : ''}" data-p="${k}">${p.label}</button>`).join('')}</div>
+    <div id="cb" class="mt"><div class="skel" style="height:200px"></div></div>
+    <div id="cs"></div>
+    ${DISCLAIMER}`;
+  view.querySelector('#cw').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) { S.days = b.dataset.w; renderCoupons(view); } };
+  view.querySelector('#cp').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.preset = b.dataset.p; renderCoupons(view); } };
+  savedSection();
+  let data;
+  try { data = await api(`coupons?days=${S.days === '1' ? 2 : S.days}`, { ttl: 10 * 60000 }); }
+  catch (e) { $('#cb').innerHTML = empty('alert', 'Nie udało się pobrać meczów', esc(e.message)); return; }
+  const now = Date.now();
+  const today = dayKey(now);
+  const legs = data.legs.filter((l) => (S.days === '1' ? dayKey(l.ts) === today : true));
+  const P = PRESETS[S.preset];
+  const coupons = buildCoupons(legs, S.preset, { count: 3, now });
+  const matches = new Set(legs.map((l) => l.matchId)).size;
+  $('#cb').innerHTML = `
+    <div class="note">${esc(P.desc)} Analizowane mecze: ${matches}. Zdarzenia są sprawdzane modelem, rynkiem i xG, a każde ma kurs minimalny – poniżej niego nie warto grać.</div>
+    <div class="mt">${coupons.length ? coupons.map((c, i) => couponCard(c, i)).join('') : empty('ticket', 'Brak kuponu spełniającego kryteria', matches ? 'W tym oknie nie ma wystarczająco wielu zdarzeń o tej charakterystyce z różnych meczów. Wybierz dłuższe okno lub inny typ kuponu.' : 'Brak nadchodzących meczów w źródle danych dla tego okna. Dodaj klucz football-data.org, aby widzieć terminarz na 10 dni.')}</div>
+    ${data.skipped?.length ? `<div class="note mt">Pominięte: ${data.skipped.length} (brak danych historycznych drużyny).</div>` : ''}`;
+  $('#cb').querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => addToSlip(coupons[+b.dataset.add].legs)));
+  $('#cb').querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(coupons[+b.dataset.copy].legs)));
+  $('#cb').querySelectorAll('[data-save]').forEach((b) => (b.onclick = () => { saveCoupon(coupons[+b.dataset.save].legs); savedSection(); }));
+}
+
+function couponCard(c, i) {
+  const days = [...new Set(c.legs.map((l) => dayKey(l.ts)))];
+  return `<div class="coupon">
+    <div class="hd"><div class="grow"><div class="big">${pct(c.p, 0)}</div><div class="cap">szansa wejścia</div></div>
+      <div class="right"><div class="big" style="font-size:24px">${f2(c.minOdds)}</div><div class="cap">min. kurs łączny</div></div></div>
+    ${c.legs.map((l) => legHtml(l)).join('')}
+    <div class="ft"><span class="info">Kurs uczciwy ${f2(c.fair)} · ${days.length > 1 ? `${days.length} dni` : fmtDay(c.legs[0].ts)}</span>
+      <button class="btn sm" data-copy="${i}">Kopiuj</button><button class="btn sm" data-save="${i}">Zapisz</button><button class="btn sm pri" data-add="${i}">${icon('plus', 14)}Dodaj</button></div>
+  </div>`;
+}
+
+async function savedSection() {
+  const el = document.getElementById('cs');
+  if (!el) return;
+  const list = store.get('coupons', []);
+  if (!list.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="h3">Zapisane kupony</div><div class="skel"></div>`;
+  const graded = await settleSaved(list);
+  const done = graded.filter((c) => c.status !== 'pending');
+  const won = done.filter((c) => c.status === 'W').length;
+  const withOdds = done.filter((c) => c.odds);
+  const ret = withOdds.reduce((s, c) => s + (c.factor ?? 0) - 1, 0);
+  el.innerHTML = `<div class="h3">Zapisane kupony<span class="sp"></span><button id="cs-clr">Wyczyść</button></div>
+    ${done.length ? `<div class="grid g3"><div class="card kpi"><div class="v">${won}/${done.length}</div><div class="l">wygrane</div></div><div class="card kpi"><div class="v">${pct(won / done.length, 0)}</div><div class="l">skuteczność</div></div><div class="card kpi"><div class="v">${withOdds.length ? `${ret > 0 ? '+' : ''}${f2(ret)}` : '—'}</div><div class="l">wynik w stawkach (z kursami)</div></div></div>` : ''}
+    <div class="mt">${graded.slice(0, 20).map((c) => `<div class="coupon"><div class="hd"><div class="grow"><div class="bold">${c.status === 'pending' ? 'W grze' : c.status === 'W' ? 'Wygrany' : c.status === 'P' ? 'Częściowo (zwrot)' : 'Przegrany'}</div><div class="cap">${fmtDT(c.savedAt)}${c.odds ? ` · kurs ${f2(c.odds)}` : ''}</div></div><span class="status ${c.status === 'pending' ? 'P' : c.status}">${c.status === 'pending' ? '' : c.status === 'L' ? '✕' : '✓'}</span></div>${c.legs.map((l, j) => legHtml(l, { status: c.st[j] })).join('')}</div>`).join('')}</div>
+    <div class="note mt">Krótka seria wyników nic nie mówi o jakości typów – oceniaj po kilkudziesięciu kuponach.</div>`;
+  el.querySelector('#cs-clr').onclick = () => { store.set('coupons', []); savedSection(); };
+}
