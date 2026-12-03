@@ -68,4 +68,3 @@ Aktualizacje: widok meczu odświeża dane co 30 min (>48 h do meczu) … co 3 mi
 - Prognozy i obserwowane są zapisywane lokalnie na urządzeniu (eksport/import w Ustawieniach).
 
 Aplikacja służy analizie, nie składa zakładów. Prawdopodobieństwo ≠ gwarancja, EV ≠ pewny zysk.
-v0.5
