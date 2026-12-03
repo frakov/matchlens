@@ -4,7 +4,7 @@
 // acceptable price. Generator builds coupons from legs (one leg per match).
 import { scoreGrid, gridProb, nbArr, tailOver, diffDist } from './prob.js';
 import { noVig } from './odds.js';
-import { round } from './util.js';
+import { round, rng } from './util.js';
 
 const poisTail = (lam, k) => { // P(X >= k)
   let p = Math.exp(-lam), c = p;
@@ -17,6 +17,10 @@ export function lamFromOver25(q) {
   return (lo + hi) / 2;
 }
 
+// Typical bookmaker margin per market family – used to estimate the price a
+// bookmaker is likely to offer when no market odds are available.
+const MARGIN = { result: 0.05, goals: 0.06, corners: 0.09, cards: 0.1, shots: 0.1 };
+export const estPrice = (p, kind) => round(Math.max(1.02, 1 / (p * (1 + (MARGIN[kind] ?? 0.07)))), 2);
 const KIND = { goals: 'Gole', result: 'Wynik', corners: 'Rożne', cards: 'Kartki', shots: 'Strzały celne' };
 
 export function fixtureLegs(ctx, fx, odds) {
@@ -56,7 +60,7 @@ export function fixtureLegs(ctx, fx, odds) {
       p: round(l.p, 4), pMkt: l.pMkt != null ? round(l.pMkt, 4) : null, pXg: l.pXg != null ? round(l.pXg, 4) : null,
       pUse: round(pUse, 4), fair: round(fair, 2), minOdds, odds: o, oddsSrc: o ? 'najlepszy kurs rynku' : null,
       ev: o ? round(pUse * o - 1, 4) : null, conf: Math.max(1, Math.min(10, conf)), basis,
-      price: o || minOdds, edge: o ? round(pUse * o - 1, 4) : round(pUse * minOdds - 1, 4),
+      est: o || estPrice(l.p, l.kind), price: o || minOdds, edge: o ? round(pUse * o - 1, 4) : round(pUse * minOdds - 1, 4),
     });
   };
   // Result family
@@ -180,13 +184,13 @@ function legValue(l) {
   const basisBonus = l.basis === 'model + rynek' ? 0.02 : l.basis.startsWith('model + xG') ? 0 : -0.03;
   return lg(1 + edge) + basisBonus;
 }
-export function buildTargetCoupons(legs, target, { count = 3, now = Date.now(), maxLegs = 10 } = {}) {
+// Price used to build long coupons: real odds when known, otherwise the
+// estimated bookmaker price (model probability + typical margin) – NOT the
+// minimum acceptable odds, which bookmakers usually do not offer.
+export const legPrice = (l) => l.odds || l.est || l.minOdds;
+
+function beamOnce(pool, target, maxLegs) {
   const T = lg(target), lo = lg(target * 0.8), hi = lg(target * 1.3);
-  const pool = legs
-    .filter((l) => l.ts > now + 10 * 60000 && l.price >= 1.15 && l.price <= Math.max(4, target / 2))
-    .map((l) => ({ l, lo: lg(l.price), v: legValue(l) }))
-    .sort((a, b) => b.v - a.v)
-    .slice(0, 160);
   let beam = [{ legs: [], matches: new Set(), so: 0, sv: 0, model: 0 }];
   const done = [];
   for (let depth = 0; depth < maxLegs && beam.length; depth++) {
@@ -194,30 +198,49 @@ export function buildTargetCoupons(legs, target, { count = 3, now = Date.now(), 
     for (const st of beam) {
       for (const c of pool) {
         if (st.matches.has(c.l.matchId)) continue;
-        if (st.legs.length && c.l === st.legs[st.legs.length - 1]) continue;
-        const model = st.model + (c.l.basis === 'tylko model' ? 1 : 0);
         const so = st.so + c.lo;
         if (so > hi) continue;
-        const ns = { legs: [...st.legs, c.l], matches: new Set([...st.matches, c.l.matchId]), so, sv: st.sv + c.v, model };
+        const ns = { legs: [...st.legs, c.l], matches: new Set([...st.matches, c.l.matchId]), so, sv: st.sv + c.v, model: st.model + (c.l.basis === 'tylko model' ? 1 : 0) };
         if (so >= lo) done.push(ns); else next.push(ns);
       }
     }
-    // keep states with best value per remaining distance to the target
     next.sort((a, b) => (b.sv - 0.02 * b.legs.length) / Math.max(0.3, b.so / T) - (a.sv - 0.02 * a.legs.length) / Math.max(0.3, a.so / T));
-    beam = next.slice(0, 120);
+    beam = next.slice(0, 80);
   }
   const score = (s) => s.sv - 0.015 * s.legs.length - 0.5 * Math.abs(s.so - T);
   done.sort((a, b) => score(b) - score(a));
-  const out = [], seen = [];
-  for (const s of done) {
-    const keys = new Set(s.legs.map((l) => `${l.matchId}|${l.id}`));
-    if (seen.some((k) => [...keys].filter((x) => k.has(x)).length > Math.ceil(keys.size / 2))) continue;
-    seen.push(keys);
+  return done[0] || null;
+}
+
+// Builds `count` different coupons: each next one penalises legs and matches
+// already used, so the set is varied. `seed` > 0 adds random variety
+// ("Inne kupony"); `kinds` limits markets; `exclude` drops chosen legs.
+export function buildTargetCoupons(legs, target, { count = 5, now = Date.now(), maxLegs = 12, kinds = null, seed = 0, exclude = null } = {}) {
+  const R = seed ? rng(seed * 7919 + target) : null;
+  const base = legs
+    .filter((l) => l.ts > now + 10 * 60000 && (!kinds || kinds.includes(l.kind)) && !exclude?.has(`${l.matchId}|${l.id}`))
+    .map((l) => ({ l, price: legPrice(l) }))
+    .filter((x) => x.price >= 1.12 && x.price <= Math.max(4, target / 2))
+    .map((x) => ({ ...x, lo: lg(x.price), v0: legValue(x.l) + (R ? (R() - 0.5) * 0.08 : 0) }));
+  const usedLeg = new Map(), usedMatch = new Map();
+  const out = [], sigs = new Set();
+  for (let k = 0; k < count * 2 && out.length < count; k++) {
+    const pool = base
+      .map((c) => ({ ...c, v: c.v0 - 0.06 * (usedLeg.get(`${c.l.matchId}|${c.l.id}`) || 0) - 0.02 * (usedMatch.get(c.l.matchId) || 0) }))
+      .sort((a, b) => b.v - a.v)
+      .slice(0, 140);
+    const s = beamOnce(pool, target, maxLegs);
+    if (!s) break;
+    const keys = s.legs.map((l) => `${l.matchId}|${l.id}`);
+    keys.forEach((x) => usedLeg.set(x, (usedLeg.get(x) || 0) + 1));
+    s.legs.forEach((l) => usedMatch.set(l.matchId, (usedMatch.get(l.matchId) || 0) + 1));
+    const sig = [...keys].sort().join('#');
+    if (sigs.has(sig)) continue;
+    sigs.add(sig);
     const legsSorted = [...s.legs].sort((a, b) => a.ts - b.ts);
     const st = couponStats(legsSorted);
-    const price = legsSorted.reduce((p, l) => p * l.price, 1);
-    out.push({ sig: [...keys].sort().join('#'), ...st, price: round(price, 2), target, valueLegs: legsSorted.filter((l) => l.ev != null && l.ev > 0).length, modelLegs: s.model });
-    if (out.length >= count) break;
+    const price = legsSorted.reduce((p, l) => p * legPrice(l), 1);
+    out.push({ sig, ...st, price: round(price, 2), estimated: legsSorted.some((l) => !l.odds), target, valueLegs: legsSorted.filter((l) => l.ev != null && l.ev > 0).length, modelLegs: s.model });
   }
   return out;
 }

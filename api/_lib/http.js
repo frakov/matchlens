@@ -71,9 +71,12 @@ export function fail(res, e) {
 
 export function bad(msg) { const e = new Error(msg); e.code = 'BAD_INPUT'; return e; }
 export function q(req) {
-  if (req.query) return req.query;
+  // Duplicate params arrive as arrays on Vercel – keep the first value.
+  if (req.query) return Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
   const u = new URL(req.url, 'http://x');
-  return Object.fromEntries(u.searchParams.entries());
+  const out = {};
+  for (const [k, v] of u.searchParams.entries()) if (!(k in out)) out[k] = v;
+  return out;
 }
 export function vLeague(v) {
   if (!v || !LEAGUES[v]) throw bad('Nieznana liga.');
@@ -86,8 +89,9 @@ export function vTeam(v) {
 }
 export function vDate(v, required = false) {
   if (!v) { if (required) throw bad('Brak daty.'); return null; }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw bad('Data w formacie RRRR-MM-DD.');
-  return v;
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ][\d:.]+Z?)?$/.exec(String(v));
+  if (!m) throw bad('Data w formacie RRRR-MM-DD.');
+  return m[1];
 }
 
 const BUCKET = globalThis.__ML_RL ||= new Map();

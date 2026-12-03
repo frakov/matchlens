@@ -1,8 +1,9 @@
 import { $, esc, pct, f2, icon, setTop, api, store, toast, empty, fmtTime, fmtDT, dayKey, fmtDay, DISCLAIMER } from '../core.js';
-import { PRESETS, buildCoupons, couponStats, TARGETS, buildTargetCoupons } from '../../../engine/legs.js';
+import { PRESETS, buildCoupons, couponStats, TARGETS, buildTargetCoupons, legPrice } from '../../../engine/legs.js';
 import { settle } from '../../../engine/settle.js';
 
-const S = { preset: 'x10', days: '7' };
+const S = { preset: 'x10', days: '7', kind: 'all', seed: 0 };
+const KINDS = [['all', 'Wszystko'], ['result', 'Wynik'], ['goals', 'Gole'], ['corners', 'Rożne'], ['cards', 'Kartki'], ['shots', 'Strzały']];
 const WINDOWS = [['1', 'Dziś'], ['3', '3 dni'], ['7', '7 dni']];
 const FACTOR = { W: (o) => o, HW: (o) => (o + 1) / 2, P: () => 1, HL: () => 0.5, L: () => 0 };
 
@@ -37,7 +38,7 @@ export function mountFab() {
 const legHtml = (l, { input = false, rm = false, status = null } = {}) => `
   <div class="leg">
     <div class="lt"><b>${esc(l.label)}${l.ev != null && l.ev > 0.015 ? ' <span class="pill good" style="vertical-align:2px">+EV</span>' : ''}</b><span>${esc(l.home)} – ${esc(l.away)} · ${l.ts ? `${fmtTime(l.ts)}, ${new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', timeZone: 'Europe/Warsaw' }).format(l.ts)}` : ''}</span><span>model ${pct(l.p, 0)}${l.pMkt != null ? ` · rynek ${pct(l.pMkt, 0)}` : ''}${l.pXg != null ? ` · xG ${pct(l.pXg, 0)}` : ''}${l.basis === 'tylko model' ? ' · tylko model' : ''}</span></div>
-    <div class="lp">${status ? `<span class="status ${status[0]}">${{ W: 'wygrane', HW: 'pół-wygrana', P: 'zwrot', HL: 'pół-przegrana', L: 'przegrane' }[status] || ''}</span>` : `<b>${l.odds ? f2(l.odds) : `≥${f2(l.minOdds)}`}</b><span>${pct(l.pUse, 0)} · ${l.odds ? `min ${f2(l.minOdds)}` : 'kurs min.'}</span>`}</div>
+    <div class="lp">${status ? `<span class="status ${status[0]}">${{ W: 'wygrane', HW: 'pół-wygrana', P: 'zwrot', HL: 'pół-przegrana', L: 'przegrane' }[status] || ''}</span>` : `<b>${l.userOdds ? f2(l.userOdds) : l.odds ? f2(l.odds) : `~${f2(legPrice(l))}`}</b><span>${pct(l.pUse, 0)} · min ${f2(l.minOdds)}</span>`}</div>
     ${input ? `<input class="odds-in" inputmode="decimal" placeholder="kurs" value="${l.userOdds || ''}" data-uo="${esc(l.matchId)}|${esc(l.id)}" aria-label="Twój kurs">` : ''}
     ${rm ? `<button class="iconbtn" data-rm="${esc(l.matchId)}|${esc(l.id)}" aria-label="Usuń">${icon('trash', 18)}</button>` : ''}
   </div>`;
@@ -127,6 +128,8 @@ export async function renderCoupons(view, sub) {
     <div class="seg mt" id="cw">${WINDOWS.map(([k, l]) => `<button class="${S.days === k ? 'on' : ''}" data-w="${k}">${l}</button>`).join('')}</div>
     <div class="h3" style="margin-top:18px">Cel kursu</div>
     <div class="chips" id="ct">${TARGETS.map((t) => `<button class="chip ${S.preset === `x${t}` ? 'on' : ''}" data-p="x${t}">×${t}</button>`).join('')}</div>
+    <div class="h3">Rynki</div>
+    <div class="chips" id="ck">${KINDS.map(([k, l]) => `<button class="chip ${S.kind === k ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
     <div class="h3">Gotowe zestawy</div>
     <div class="chips" id="cp">${Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${S.preset === k ? 'on' : ''}" data-p="${k}">${p.label}</button>`).join('')}</div>
     <div id="cb" class="mt"><div class="skel" style="height:200px"></div></div>
@@ -135,6 +138,7 @@ export async function renderCoupons(view, sub) {
   view.querySelector('#cw').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) { S.days = b.dataset.w; renderCoupons(view); } };
   const pick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.preset = b.dataset.p; renderCoupons(view); } };
   view.querySelector('#cp').onclick = pick;
+  view.querySelector('#ck').onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { S.kind = b.dataset.k; S.seed = 0; renderCoupons(view); } };
   view.querySelector('#ct').onclick = pick;
   savedSection();
   let data;
@@ -142,16 +146,18 @@ export async function renderCoupons(view, sub) {
   catch (e) { $('#cb').innerHTML = empty('alert', 'Nie udało się pobrać meczów', esc(e.message)); return; }
   const now = Date.now();
   const today = dayKey(now);
-  const legs = data.legs.filter((l) => (S.days === '1' ? dayKey(l.ts) === today : true));
+  const legs = data.legs.filter((l) => (S.days === '1' ? dayKey(l.ts) === today : true) && (S.kind === 'all' || l.kind === S.kind));
   const target = /^x(\d+)$/.test(S.preset) ? Number(S.preset.slice(1)) : null;
-  const P = target ? { desc: `Kupon z kursem łącznym ok. ×${target}. Pierwszeństwo mają zdarzenia z dodatnią wartością potwierdzoną kursem rynkowym (+EV), potem te sprawdzone xG, na końcu prognozy samego modelu. Przy zdarzeniach bez kursu rynkowego graj tylko, gdy bukmacher daje co najmniej kurs minimalny.` } : PRESETS[S.preset];
-  const coupons = target ? buildTargetCoupons(legs, target, { count: 3, now }) : buildCoupons(legs, S.preset, { count: 3, now });
+  const P = target ? { desc: `Kupon z kursem łącznym ok. ×${target}. Pierwszeństwo mają zdarzenia z dodatnią wartością potwierdzoną kursem rynkowym (+EV), potem te sprawdzone xG, na końcu prognozy samego modelu. Kurs z „~” to szacunek kursu u bukmachera (model + typowa marża) – sprawdź realny kurs przed postawieniem.` } : PRESETS[S.preset];
+  const coupons = target ? buildTargetCoupons(legs, target, { count: 5, now, seed: S.seed }) : buildCoupons(legs, S.preset, { count: 3, now });
   const matches = new Set(legs.map((l) => l.matchId)).size;
   $('#cb').innerHTML = `
     <div class="note">${esc(P.desc)} Analizowane mecze: ${matches}. Zdarzenia są sprawdzane modelem, rynkiem i xG, a każde ma kurs minimalny – poniżej niego nie warto grać.</div>
     ${target && target >= 10 ? `<div class="warnbox mt">Kupon ×${target} wchodzi średnio raz na ok. ${target} prób (dokładną szansę widzisz przy kuponie). Nawet z dobrą analizą większość takich kuponów przegrywa – graj tylko kwotą, którą możesz stracić.</div>` : ''}
+    ${target && coupons.length ? '<button class="btn mt" id="c-shuffle" style="width:100%">🔀 Inne kupony</button>' : ''}
     <div class="mt">${coupons.length ? coupons.map((c, i) => couponCard(c, i)).join('') : empty('ticket', 'Brak kuponu spełniającego kryteria', matches ? 'W tym oknie nie ma wystarczająco wielu zdarzeń o tej charakterystyce z różnych meczów. Wybierz dłuższe okno lub inny typ kuponu.' : 'Brak nadchodzących meczów w źródle danych dla tego okna. Dodaj klucz football-data.org, aby widzieć terminarz na 10 dni.')}</div>
     ${data.skipped?.length ? `<div class="note mt">Pominięte: ${data.skipped.length} (brak danych historycznych drużyny).</div>` : ''}`;
+  const sh = $('#c-shuffle'); if (sh) sh.onclick = () => { S.seed++; renderCoupons(view); };
   $('#cb').querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => addToSlip(coupons[+b.dataset.add].legs)));
   $('#cb').querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(coupons[+b.dataset.copy].legs)));
   $('#cb').querySelectorAll('[data-save]').forEach((b) => (b.onclick = () => { saveCoupon(coupons[+b.dataset.save].legs); savedSection(); }));
@@ -160,7 +166,7 @@ export async function renderCoupons(view, sub) {
 function couponCard(c, i) {
   const days = [...new Set(c.legs.map((l) => dayKey(l.ts)))];
   const head = c.target
-    ? `<div class="hd"><div class="grow"><div class="big">×${f2(c.price)}</div><div class="cap">kurs łączny${c.legs.some((l) => !l.odds) ? ' (część kursów = minimalne)' : ''}</div></div>
+    ? `<div class="hd"><div class="grow"><div class="big">×${f2(c.price)}</div><div class="cap">kurs łączny${c.estimated ? ' (część szacowana ~)' : ''}</div></div>
       <div class="right"><div class="big" style="font-size:24px">${pct(c.p, c.p < 0.1 ? 1 : 0)}</div><div class="cap">szansa · 1 na ${Math.max(1, Math.round(1 / c.p))}</div></div></div>`
     : `<div class="hd"><div class="grow"><div class="big">${pct(c.p, 0)}</div><div class="cap">szansa wejścia</div></div>
       <div class="right"><div class="big" style="font-size:24px">${f2(c.minOdds)}</div><div class="cap">min. kurs łączny</div></div></div>`;

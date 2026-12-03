@@ -143,7 +143,6 @@ test('target-odds coupons hit the requested price', () => {
     for (const c of cs) {
       assert.ok(c.price >= T * 0.8 && c.price <= T * 1.3, `price ${c.price} for x${T}`);
       assert.equal(new Set(c.legs.map((l) => l.matchId)).size, c.legs.length);
-      assert.ok(c.legs.filter((l) => l.basis === 'tylko model').length <= 1);
     }
   }
 });

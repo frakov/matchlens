@@ -38,11 +38,12 @@ async function load(force) {
   M.adj = store.get(`adj:${M.key}`, {});
   compute();
   render();
-  const date = fx.date;
+  const date = fx.date ? String(fx.date).slice(0, 10) : (fx.ts ? new Date(fx.ts).toISOString().slice(0, 10) : null);
   const liveWindow = fx.ts && Date.now() > fx.ts - 15 * 60000 && Date.now() < fx.ts + 30 * 3600000 && !M.data.result;
+  const qb = `league=${encodeURIComponent(p.league)}&home=${encodeURIComponent(p.home)}&away=${encodeURIComponent(p.away)}`;
   const jobs = [
-    liveWindow && date ? api(`livescore?${qs}&date=${date}&ts=${fx.ts}`, { ttl: 20000, force }).then((s) => (M.score = s)).catch((e) => (M.score = { status: 'unknown', score: null, errors: [e.message] })) : Promise.resolve(),
-    date ? api(`live?${qs}&date=${date}&ts=${fx.ts || ''}`, { ttl: 2 * 60000, force }).then((l) => (M.live = l)).catch((e) => (M.live = { error: e.message })) : Promise.resolve(),
+    liveWindow && date ? api(`livescore?${qb}&date=${date}&ts=${fx.ts}`, { ttl: 20000, force }).then((s) => (M.score = s)).catch((e) => (M.score = { status: 'unknown', score: null, errors: [e.message] })) : Promise.resolve(),
+    date ? api(`live?${qb}&date=${date}&ts=${fx.ts || ''}`, { ttl: 2 * 60000, force }).then((l) => (M.live = l)).catch((e) => (M.live = { error: e.message })) : Promise.resolve(),
     Promise.allSettled([api(`news?team=${encodeURIComponent(fx.home)}&league=${p.league}`, { ttl: 15 * 60000, force }), api(`news?team=${encodeURIComponent(fx.away)}&league=${p.league}`, { ttl: 15 * 60000, force })]).then(([a, b]) => {
       M.news = { home: a.status === 'fulfilled' ? a.value : { error: a.reason?.message, items: [] }, away: b.status === 'fulfilled' ? b.value : { error: b.reason?.message, items: [] } };
     }),
