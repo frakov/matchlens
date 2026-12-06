@@ -1,9 +1,9 @@
-import { esc, pct, icon, setTop, dayKey, fmtDay, fmtTime, ago, empty, store, DISCLAIMER, crest, matchHash } from '../core.js';
+import { esc, pct, icon, setTop, dayKey, fmtDay, fmtTime, ago, empty, store, DISCLAIMER, crest, matchHash, teamHue } from '../core.js';
 import { getFixtures, matchRow, watchlist, keyHint } from './common.js';
 
 export async function renderDashboard(view) {
-  setTop('Pulpit', `<button class="iconbtn" id="rf" aria-label="Odśwież">${icon('refresh', 20)}</button>`);
-  view.innerHTML = `<div class="hero-date">${fmtDay(Date.now())}</div><div class="skel" style="height:88px"></div><div class="skel" style="height:150px"></div><div class="skel"></div>`;
+  setTop('Start', `<button class="iconbtn" id="rf" aria-label="Odśwież">${icon('refresh', 20)}</button>`);
+  view.innerHTML = `<div class="hero-date">${fmtDay(Date.now())}</div><div class="skel" style="height:260px;border-radius:28px"></div><div class="skel" style="height:150px"></div><div class="skel"></div>`;
   const draw = async (force) => {
     let d;
     try { d = await getFixtures(force); } catch (e) {
@@ -23,30 +23,40 @@ export async function renderDashboard(view) {
     for (const f of later) (byDay[dayKey(f.ts)] ||= []).push(f);
 
     const chev = icon('back', 15).replace('<svg', '<svg class="chev"');
-    const oppCard = (f) => `<a class="opp" href="${matchHash(f.league, f.date, f.home, f.away)}">
+    const pickName = (f) => ({ 1: `${f.home} wygra`, X: 'Remis', 2: `${f.away} wygra` })[f.pred.bestEdge.label] || f.pred.bestEdge.label;
+    const when = (f) => (dayKey(f.ts) === today ? `Dziś ${fmtTime(f.ts)}` : `${new Intl.DateTimeFormat('pl-PL', { weekday: 'long', timeZone: 'Europe/Warsaw' }).format(f.ts)} ${fmtTime(f.ts)}`);
+    const feat = signals[0];
+    const featCard = (f) => { const p = f.pred; return `<a class="feat" href="${matchHash(f.league, f.date, f.home, f.away)}" style="--hh:${teamHue(f.home)};--ha:${teamHue(f.away)}">
+      <div class="feat-top"><span>Najmocniejszy sygnał</span><span>${esc(f.leagueName.split(' · ').pop())}</span></div>
+      <div class="feat-teams">
+        <div>${crest(f.home, 56)}<b>${esc(f.home)}</b></div>
+        <div class="feat-vs">${fmtTime(f.ts)}<small>${dayKey(f.ts) === today ? 'dziś' : new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/Warsaw' }).format(f.ts)}</small></div>
+        <div>${crest(f.away, 56)}<b>${esc(f.away)}</b></div>
+      </div>
+      <div class="feat-bar"><i style="flex:${p.pH}"></i><i style="flex:${p.pD}"></i><i style="flex:${p.pA}"></i></div>
+      <div class="feat-probs"><span>${Math.round(p.pH * 100)}%</span><span>remis ${Math.round(p.pD * 100)}%</span><span>${Math.round(p.pA * 100)}%</span></div>
+      <div class="feat-pick"><div><small>Typ modelu</small><b>${esc(pickName(f))}</b></div><div class="feat-ev"><small>Wartość</small><b>+${(p.bestEdge.ev * 100).toFixed(1)}%</b></div></div>
+    </a>`; };
+    const oppCard = (f) => `<a class="opp" style="--hh:${teamHue(f.home)};--ha:${teamHue(f.away)}" href="${matchHash(f.league, f.date, f.home, f.away)}">
       <div class="opp-top"><span>${esc(f.leagueName.split(' · ').pop())}</span><span>${dayKey(f.ts) === today ? fmtTime(f.ts) : `${new Intl.DateTimeFormat('pl-PL', { weekday: 'short', timeZone: 'Europe/Warsaw' }).format(f.ts)} ${fmtTime(f.ts)}`}</span></div>
       <div class="opp-t">${crest(f.home, 26)}<span>${esc(f.home)}</span></div>
       <div class="opp-t">${crest(f.away, 26)}<span>${esc(f.away)}</span></div>
-      <div class="opp-pick"><b>${esc(({ 1: `${f.home} wygra`, X: 'Remis', 2: `${f.away} wygra` })[f.pred.bestEdge.label] || f.pred.bestEdge.label)}</b><span class="ev">EV ${pct(f.pred.bestEdge.ev, 1)}</span></div>
+      <div class="opp-pick"><b>${esc(pickName(f))}</b><span class="ev">+${(f.pred.bestEdge.ev * 100).toFixed(1)}%</span></div>
     </a>`;
     view.innerHTML = `
       <div class="hero-date">${fmtDay(Date.now())}</div>
-      <div class="statstrip">
-        <div><b>${todayList.length}</b><span>dziś</span></div>
-        <div><b>${fx.length}</b><span>10 dni</span></div>
-        <div><b class="${signals.length ? 'acc' : ''}">${signals.length}</b><span>okazje</span></div>
-        <div><b>${w}</b><span>obserwowane</span></div>
-      </div>
+      <p class="hero-sub">${todayList.length ? `${todayList.length} ${todayList.length === 1 ? 'mecz' : 'mecze'} dziś` : 'Dziś brak meczów'}, ${fx.length} w ciągu 10 dni${signals.length ? `, ${signals.length} z sygnałem wartości` : ''}.</p>
+      ${feat ? featCard(feat) : ''}
       ${leaguesErr.length ? `<div class="warnbox mt">Nie wczytano danych lig: ${leaguesErr.map((l) => esc(l.name)).join(', ')}.</div>` : ''}
 
-      <div class="tiles mt">
-        <a class="tile" href="#/coupons"><span class="tic" style="--g1:#0a84ff;--g2:#5e5ce6">${icon('ticket', 20)}</span><b>Kupony</b><span>od ×3 do ×100</span></a>
-        <a class="tile" href="#/model"><span class="tic" style="--g1:#30d158;--g2:#0fb5a6">${icon('chart', 20)}</span><b>Model</b><span>skuteczność i backtest</span></a>
+      <div class="tiles">
+        <a class="tile" href="#/coupons"><span class="tic" style="--g1:#0a84ff;--g2:#5e5ce6">${icon('ticket', 20)}</span><span><b>Kupony</b><span>od ×3 do ×100</span></span></a>
+        <a class="tile" href="#/coupons/x20" onclick="sessionStorage.setItem('ml:cmode','super')"><span class="tic" style="--g1:#ff9f0a;--g2:#ff375f">${icon('bolt', 20)}</span><span><b>Super selekcja</b><span>tylko mocne typy</span></span></a>
       </div>
 
-      ${signals.length ? `<div class="h3">Okazje<span class="sp"></span><a href="#/matches/value">Wszystkie</a></div>
-      <div class="hscroll">${signals.map(oppCard).join('')}</div>
-      <div class="note mt">Model po kalibracji do kursu rynkowego widzi tu ≥3% wartości. To sygnał do sprawdzenia, nie pewny typ.</div>` : ''}
+      ${signals.length > 1 ? `<div class="h3">Więcej okazji<span class="sp"></span><a href="#/matches/value">Wszystkie</a></div>
+      <div class="hscroll">${signals.slice(1).map(oppCard).join('')}</div>` : ''}
+      ${signals.length ? `<p class="note">Sygnał oznacza, że model po kalibracji do kursu widzi co najmniej 3% wartości. To punkt wyjścia do sprawdzenia, nie pewny typ.</p>` : ''}
 
       <div class="h3">Dziś</div>
       ${todayList.length ? `<div class="list">${todayList.map((f) => matchRow(f)).join('')}</div>` : `<div class="card small muted">Brak meczów dziś w obsługiwanych ligach.</div>`}

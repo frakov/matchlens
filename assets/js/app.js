@@ -9,7 +9,7 @@ import { renderSettings } from './views/settings.js';
 import { renderCoupons, mountFab } from './views/coupons.js';
 
 const NAV = [
-  ['#/', 'home', 'Pulpit'],
+  ['#/', 'home', 'Start'],
   ['#/matches', 'list', 'Mecze'],
   ['#/coupons', 'ticket', 'Kupony'],
   ['#/watch', 'star', 'Obserwowane'],

@@ -6,14 +6,14 @@ export function matchRow(f, { showLeague = true, extra = '' } = {}) {
   const p = f.pred;
   const top = p ? Math.max(p.pH, p.pD, p.pA) : null;
   const pv = (v) => (v == null ? '' : `<b class="pv ${v === top ? 'on' : ''}">${Math.round(v * 100)}%</b>`);
-  const edge = p?.bestEdge && p.bestEdge.ev >= 0.03 ? `<span class="pill acc">${esc(p.bestEdge.label)} · EV ${pct(p.bestEdge.ev, 1)}</span>` : '';
+  const edge = p?.bestEdge && p.bestEdge.ev >= 0.03 ? `<span class="pill acc">${esc(p.bestEdge.label)}, +${(p.bestEdge.ev * 100).toFixed(1)}%</span>` : '';
   const watched = isWatched(f.id);
   return `<a class="mrow" href="${matchHash(f.league, f.date, f.home, f.away)}">
     <div class="time">${fmtTime(f.ts)}<small>${new Intl.DateTimeFormat('pl-PL', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Warsaw' }).format(f.ts)}</small></div>
     <div class="teams">
       <div class="tl">${crest(f.home, 22)}<span>${esc(f.home)}</span>${p ? pv(p.pH) : ''}</div>
       <div class="tl">${crest(f.away, 22)}<span>${esc(f.away)}</span>${p ? pv(p.pA) : ''}</div>
-      <div class="meta">${showLeague ? `<span>${esc(f.leagueName.split(' · ').pop())}</span>` : ''}${p ? `<span class="${p.pD === top ? 'acc-t' : ''}">remis ${Math.round(p.pD * 100)}%</span>` : ''}${watched ? `<span style="color:var(--warn)">★ obserwowany</span>` : ''}${!f.analyzable ? '<span class="pill">brak danych</span>' : ''}${edge}${extra}</div>
+      <div class="meta">${showLeague ? `<span>${esc(f.leagueName.split(' · ').pop())}</span>` : ''}${p ? `<span class="${p.pD === top ? 'acc-t' : ''}">remis ${Math.round(p.pD * 100)}%</span>` : ''}${watched ? `<span class="watched">${icon('starf', 12)}obserwowany</span>` : ''}${!f.analyzable ? '<span class="pill">brak danych</span>' : ''}${edge}${extra}</div>
     </div>
   </a>`;
 }

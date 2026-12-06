@@ -90,6 +90,11 @@ export function toast(msg, ms = 2600) {
 
 // ---- icons (stroke, 1.8) ----
 const P = {
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  bolt: '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>',
+  sparkle: '<path d="M12 3c.6 3.9 2.1 5.4 6 6-3.9.6-5.4 2.1-6 6-.6-3.9-2.1-5.4-6-6 3.9-.6 5.4-2.1 6-6z"/><path d="M19 15c.3 1.6.9 2.2 2.5 2.5-1.6.3-2.2.9-2.5 2.5-.3-1.6-.9-2.2-2.5-2.5 1.6-.3 2.2-.9 2.5-2.5z"/>',
+  shuffle: '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
@@ -130,18 +135,21 @@ export function empty(ic, title, text, extra = '') {
 }
 // Team badge: initials on a colour derived from the name (no logos/IP).
 const STOP = /^(fc|cf|ac|sc|afc|ssc|as|ss|us|rc|cd|ud|sd|sv|vfb|vfl|tsg|fsv|1|the|de|la|le|real|club)$/i;
+export function teamHue(name) {
+  let h = 7;
+  for (const c of String(name || '?')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return Math.floor(((h * 0.6180339887) % 1) * 360);
+}
 export function crest(name, size = 28) {
   const n = String(name || '?');
-  let h = 7;
-  for (const c of n) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const w = n.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);
   const core = w.filter((x) => !STOP.test(x));
   const ws = core.length ? core : w;
   const ini = (ws.length > 1 ? ws[0][0] + ws[1][0] : (ws[0] || '?').slice(0, 3)).toUpperCase();
-  return `<span class="crest" style="--h:${Math.floor(((h * 0.6180339887) % 1) * 360)};width:${size}px;height:${size}px;font-size:${Math.max(9, Math.round(size * (ini.length > 2 ? 0.32 : 0.38)))}px" aria-hidden="true">${esc(ini)}</span>`;
+  return `<span class="crest" style="--h:${teamHue(n)};width:${size}px;height:${size}px;font-size:${Math.max(9, Math.round(size * (ini.length > 2 ? 0.32 : 0.38)))}px" aria-hidden="true">${esc(ini)}</span>`;
 }
 
-export const DISCLAIMER = '<div class="disclaimer">MatchLens to narzędzie analityczne. Model może się mylić, sport ma dużą zmienność, prawdopodobieństwo nie jest gwarancją, a dodatnia wartość modelowa (EV) nie oznacza pewnego zysku. Nie zwiększaj stawek po przegranych i nie traktuj zakładów jako źródła dochodu. Tylko dla osób pełnoletnich. Jeśli gra wymyka się spod kontroli – skorzystaj z pomocy specjalisty.</div>';
+export const DISCLAIMER = '<details class="disclaimer"><summary>18+ · Graj odpowiedzialnie</summary>MatchLens to narzędzie analityczne. Model może się mylić, sport ma dużą zmienność, prawdopodobieństwo nie jest gwarancją, a dodatnia wartość modelowa (EV) nie oznacza pewnego zysku. Nie zwiększaj stawek po przegranych i nie traktuj zakładów jako źródła dochodu. Tylko dla osób pełnoletnich. Jeśli gra wymyka się spod kontroli – skorzystaj z pomocy specjalisty.</details>';
 
 export function setTop(title, actions = '', back = false) {
   $('#top').parentElement.classList.toggle('root', !back);

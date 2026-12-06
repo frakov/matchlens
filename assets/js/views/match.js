@@ -1,4 +1,4 @@
-import { $, esc, pct, f2, sign, icon, setTop, api, store, toast, fmtDT, fmtTime, fmtDay, ago, until, empty, matchKey, matchHash, riskPill, valuePill, formSeq, settings, DISCLAIMER, crest } from '../core.js';
+import { $, esc, pct, f2, sign, icon, setTop, api, store, toast, fmtDT, fmtTime, fmtDay, ago, until, empty, matchKey, matchHash, riskPill, valuePill, formSeq, settings, DISCLAIMER, crest, teamHue } from '../core.js';
 import { probBar, goalDist, heatmap, distBars, spark, cmp } from '../charts.js';
 import { fullReport, offlineAnswer, settle, returnOf, leagueLabel, liveProbs } from '../../../engine/index.js';
 import { toggleWatch, isWatched, pushAlert, recordOdds, logPrediction, predictions, trackPick } from './common.js';
@@ -143,23 +143,29 @@ function render() {
     <button class="iconbtn" id="ar" aria-label="Odśwież">${icon('refresh', 20)}</button>`, true);
   const res = d.result;
   M.view.innerHTML = `
-    <div class="mhead">
-      <div class="small dim center">${esc(fx.leagueName)}${fx.ref ? ` · sędzia ${esc(fx.ref)}` : ''}</div>
-      <div class="teams mt">
-        <div class="tn">${crest(M.H, 54)}<div>${esc(M.H)}</div>${d.ctx.tablePos.home ? `<div class="tiny dim">${d.ctx.tablePos.home.pos}. miejsce · ${d.ctx.tablePos.home.Pts} pkt</div>` : ''}</div>
-        <div class="mid">${res ? `<div class="score">${res.hg}:${res.ag}</div><div class="tiny dim">do przerwy ${res.hthg ?? '–'}:${res.htag ?? '–'}</div>` : M.score?.score ? `<div class="score">${M.score.score[0]}:${M.score.score[1]}</div><div class="tiny" style="color:${M.score.status === 'ft' ? 'var(--t2)' : 'var(--bad)'};font-weight:600">${liveLabel()}</div>` : fx.ts ? `<div class="ko">${fmtTime(fx.ts)}</div><div class="tiny dim">${fmtDay(fx.ts)}</div><div class="tiny" style="color:var(--acc)">${until(fx.ts)}</div>` : '<div class="tiny dim">analiza<br>bez terminu</div>'}</div>
-        <div class="tn r">${crest(M.A, 54)}<div>${esc(M.A)}</div>${d.ctx.tablePos.away ? `<div class="tiny dim">${d.ctx.tablePos.away.pos}. miejsce · ${d.ctx.tablePos.away.Pts} pkt</div>` : ''}</div>
+    <div class="mhead" style="--hh:${teamHue(M.H)};--ha:${teamHue(M.A)}">
+      <div class="mh-league">${esc(fx.leagueName.split(' · ').pop())}${fx.ref ? `, sędzia ${esc(fx.ref)}` : ''}</div>
+      <div class="teams">
+        <div class="tn">${crest(M.H, 60)}<div>${esc(M.H)}</div>${d.ctx.tablePos.home ? `<div class="tiny">${d.ctx.tablePos.home.pos}. miejsce, ${d.ctx.tablePos.home.Pts} pkt</div>` : ''}</div>
+        <div class="mid">${res ? `<div class="score">${res.hg}:${res.ag}</div><div class="tiny">do przerwy ${res.hthg ?? '–'}:${res.htag ?? '–'}</div>` : M.score?.score ? `<div class="score">${M.score.score[0]}:${M.score.score[1]}</div><div class="tiny livetag ${M.score.status === 'ft' ? 'ft' : ''}">${liveLabel()}</div>` : fx.ts ? `<div class="ko">${fmtTime(fx.ts)}</div><div class="tiny">${fmtDay(fx.ts)}</div><div class="tiny until">${until(fx.ts)}</div>` : '<div class="tiny">analiza<br>bez terminu</div>'}</div>
+        <div class="tn r">${crest(M.A, 60)}<div>${esc(M.A)}</div>${d.ctx.tablePos.away ? `<div class="tiny">${d.ctx.tablePos.away.pos}. miejsce, ${d.ctx.tablePos.away.Pts} pkt</div>` : ''}</div>
       </div>
-      <div class="mt">${probBar(an.main.pH, an.main.pD, an.main.pA, M.H, M.A)}</div>
+      <div class="mprob">
+        <div class="pc h"><b>${Math.round(an.main.pH * 100)}<small>%</small></b><span>wygrana gosp.</span></div>
+        <div class="pc d"><b>${Math.round(an.main.pD * 100)}<small>%</small></b><span>remis</span></div>
+        <div class="pc a"><b>${Math.round(an.main.pA * 100)}<small>%</small></b><span>wygrana gości</span></div>
+      </div>
+      <div class="pbar3"><i style="flex:${an.main.pH}"></i><i style="flex:${an.main.pD}"></i><i style="flex:${an.main.pA}"></i></div>
       <div class="mstats">
-        <span>xG modelu <b class="num" style="color:var(--t1)">${f2(an.lam[0])} : ${f2(an.lam[1])}</b></span>
-        <span>O2.5 <b style="color:var(--t1)">${pct(an.main.o25, 0)}</b></span><span>BTTS <b style="color:var(--t1)">${pct(an.main.btts, 0)}</b></span>
-        <span>Dane <b style="color:var(--t1)">${M.rep.dq.score}/100</b></span>
+        <span><b>${f2(an.lam[0], 1)}–${f2(an.lam[1], 1)}</b>xG modelu</span>
+        <span><b>${pct(an.main.o25, 0)}</b>powyżej 2.5</span>
+        <span><b>${pct(an.main.btts, 0)}</b>obie strzelą</span>
+        <span><b>${M.rep.dq.score}</b>jakość danych</span>
       </div>
       ${an.adjusted ? `<div class="warnbox mt">Analiza zawiera Twoje ręczne korekty (zakładka Składy). Prognoza nie jest czystym wynikiem modelu.</div>` : ''}
       ${res ? `<div class="note center mt">Mecz rozegrany. Prognozy liczone na danych sprzed meczu – porównanie w zakładce „Po meczu”.</div>` : ''}
     </div>
-    <div class="tabs"><div class="chips" id="tabs">${TABS.map(([k, l]) => `<button class="chip ${M.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div></div>
+    <div class="utabs"><div id="tabs" role="tablist">${TABS.map(([k, l]) => `<button class="chip ${M.tab === k ? 'on' : ''}" role="tab" aria-selected="${M.tab === k}" data-tab="${k}">${l}</button>`).join('')}</div></div>
     <div id="mc-body" class="mt"></div>`;
   $('#aw').onclick = () => { const on = toggleWatch({ id: M.id, league: M.p.league, date: fx.date, ts: fx.ts, home: M.H, away: M.A }); $('#aw').classList.toggle('on', on); $('#aw').innerHTML = icon(on ? 'starf' : 'star', 20); };
   $('#as').onclick = saveAnalysis;
@@ -310,14 +316,14 @@ function overview() {
   const stable = s.stable.slice(0, 4);
   return `
     ${liveCard()}
-    <div class="verdict ${s.verdict.key}${M.score?.score ? ' mt' : ''}">${esc(s.verdict.text)}</div>
-    <div class="card mt">${s.lines.map((l) => `<div class="small" style="margin:3px 0">${esc(l)}</div>`).join('')}</div>
-    <div class="grid g4 mt">
-      <div class="card kpi"><div class="v">${f2(an.lamTotal)}</div><div class="l">oczekiwane gole</div></div>
-      <div class="card kpi"><div class="v">${an.counts.s ? f2(an.counts.s.total, 1) : '—'}</div><div class="l">oczekiwane strzały</div></div>
-      <div class="card kpi"><div class="v">${an.counts.c ? f2(an.counts.c.total, 1) : '—'}</div><div class="l">oczekiwane rożne</div></div>
-      <div class="card kpi"><div class="v">${an.counts.k ? f2(an.counts.k.total, 1) : '—'}</div><div class="l">oczekiwane kartki</div></div>
+    <div class="verdict ${s.verdict.key}${M.score?.score ? ' mt' : ''}">${icon(s.verdict.key === 'value' ? 'check' : 'info', 18)}<span>${esc(s.verdict.text)}</span></div>
+    <div class="statgrid mt">
+      <div><b>${f2(an.lamTotal)}</b><span>gole</span></div>
+      <div><b>${an.counts.s ? f2(an.counts.s.total, 1) : '–'}</b><span>strzały</span></div>
+      <div><b>${an.counts.c ? f2(an.counts.c.total, 1) : '–'}</b><span>rożne${an.counts.c ? `, ${an.counts.c.range80.join('–')}` : ''}</span></div>
+      <div><b>${an.counts.k ? f2(an.counts.k.total, 1) : '–'}</b><span>kartki</span></div>
     </div>
+    <p class="note">Oczekiwane wartości w meczu według modelu. Przy rożnych podany jest zakres, w którym wynik wypada w 80% przypadków.</p>
     ${s.value.length ? section('Rynki z wartością modelową', cardList(s.value)) : ''}
     ${top.length && !s.value.length ? section('Najlepsze analitycznie rynki z kursem', cardList(top)) : ''}
     ${section('Najstabilniejsze prognozy modelu', stable.length ? cardList(stable, { input: false }) : '<div class="card small muted">Brak prognoz spełniających kryteria stabilności (P 60–90%, confidence ≥6, ryzyko niskie/średnie).</div>')}

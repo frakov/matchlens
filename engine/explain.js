@@ -81,7 +81,7 @@ export function summarize(ctx, an, dq) {
   if (an.counts.c) lines.push(`Rożne: oczekiwane ${an.counts.c.total} (80% przedział ${an.counts.c.range80.join('–')}).`);
   if (an.counts.k) lines.push(`Kartki: oczekiwane ${an.counts.k.total}${ctx.referee?.n ? ` (sędzia ${ctx.referee.matched}: ${ctx.referee.avgCards}/mecz w ${ctx.referee.n} meczach)` : ''}.`);
   const verdict = !priced.length
-    ? { key: 'noodds', text: 'BRAK KURSÓW RYNKOWYCH — nie da się ocenić wartości. Wpisz kurs ręcznie (np. z Superbet) w zakładce Rynki.' }
+    ? { key: 'noodds', text: 'Brak kursów rynkowych – nie da się ocenić wartości. Wpisz kurs (np. z Superbet) w zakładce Rynki.' }
     : value.length
       ? { key: 'value', text: `Model wskazuje ${value.length} rynek/rynki z dodatnią wartością po kalibracji do rynku.` }
       : { key: 'nobet', text: 'BRAK WYSTARCZAJĄCEJ PRZEWAGI ANALITYCZNEJ — NO BET.' };
