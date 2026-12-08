@@ -45,6 +45,7 @@ const ALIAS = {
   'sheffield utd': 'sheffield united', 'west brom': 'west bromwich albion', 'qpr': 'queens park rangers',
   tottenham: 'tottenham hotspur', spurs: 'tottenham hotspur', brighton: 'brighton and hove albion', 'brighton hove': 'brighton and hove albion',
   newcastle: 'newcastle united', 'west ham': 'west ham united', leeds: 'leeds united', leicester: 'leicester city',
+  barca: 'barcelona', atleti: 'atletico madrid', olympiacos: 'olympiakos', 'olympiacos piraeus': 'olympiakos', 'union sg': 'union saint gilloise', 'union st gilloise': 'union saint gilloise', 'royale union sg': 'union saint gilloise',
   'ath madrid': 'atletico madrid', 'atl madrid': 'atletico madrid', 'ath bilbao': 'athletic bilbao', athletic: 'athletic bilbao',
   betis: 'real betis', sociedad: 'real sociedad', celta: 'celta vigo', espanol: 'espanyol', 'vallecano': 'rayo vallecano',
   'la coruna': 'deportivo la coruna', alaves: 'deportivo alaves', 'sp gijon': 'sporting gijon',

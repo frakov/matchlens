@@ -146,9 +146,9 @@ function render() {
     <div class="mhead" style="--hh:${teamHue(M.H)};--ha:${teamHue(M.A)}">
       <div class="mh-league">${esc(fx.leagueName.split(' · ').pop())}${fx.ref ? `, sędzia ${esc(fx.ref)}` : ''}</div>
       <div class="teams">
-        <div class="tn">${crest(M.H, 60)}<div>${esc(M.H)}</div>${d.ctx.tablePos.home ? `<div class="tiny">${d.ctx.tablePos.home.pos}. miejsce, ${d.ctx.tablePos.home.Pts} pkt</div>` : ''}</div>
+        <div class="tn">${crest(M.H, 60)}<div>${esc(M.H)}</div>${d.ctx.tablePos.home ? `<div class="tiny">${d.ctx.tablePos.home.pos}. miejsce${d.ctx.tablePos.home.league ? ` (${esc(d.ctx.tablePos.home.league)})` : `, ${d.ctx.tablePos.home.Pts} pkt`}</div>` : ''}</div>
         <div class="mid">${res ? `<div class="score">${res.hg}:${res.ag}</div><div class="tiny">do przerwy ${res.hthg ?? '–'}:${res.htag ?? '–'}</div>` : M.score?.score ? `<div class="score">${M.score.score[0]}:${M.score.score[1]}</div><div class="tiny livetag ${M.score.status === 'ft' ? 'ft' : ''}">${liveLabel()}</div>` : fx.ts ? `<div class="ko">${fmtTime(fx.ts)}</div><div class="tiny">${fmtDay(fx.ts)}</div><div class="tiny until">${until(fx.ts)}</div>` : '<div class="tiny">analiza<br>bez terminu</div>'}</div>
-        <div class="tn r">${crest(M.A, 60)}<div>${esc(M.A)}</div>${d.ctx.tablePos.away ? `<div class="tiny">${d.ctx.tablePos.away.pos}. miejsce, ${d.ctx.tablePos.away.Pts} pkt</div>` : ''}</div>
+        <div class="tn r">${crest(M.A, 60)}<div>${esc(M.A)}</div>${d.ctx.tablePos.away ? `<div class="tiny">${d.ctx.tablePos.away.pos}. miejsce${d.ctx.tablePos.away.league ? ` (${esc(d.ctx.tablePos.away.league)})` : `, ${d.ctx.tablePos.away.Pts} pkt`}</div>` : ''}</div>
       </div>
       <div class="mprob">
         <div class="pc h"><b>${Math.round(an.main.pH * 100)}<small>%</small></b><span>wygrana gosp.</span></div>
@@ -162,6 +162,7 @@ function render() {
         <span><b>${pct(an.main.btts, 0)}</b>obie strzelą</span>
         <span><b>${M.rep.dq.score}</b>jakość danych</span>
       </div>
+      ${d.ctx.cross ? `<div class="mh-note">Puchar: siła drużyn z lig krajowych (${esc([...new Set(d.ctx.cross.labels.map((l) => l.split(' · ').pop()))].join(' i '))}), poziom lig wyrównany przybliżonym współczynnikiem.</div>` : ''}
       ${an.adjusted ? `<div class="warnbox mt">Analiza zawiera Twoje ręczne korekty (zakładka Składy). Prognoza nie jest czystym wynikiem modelu.</div>` : ''}
       ${res ? `<div class="note center mt">Mecz rozegrany. Prognozy liczone na danych sprzed meczu – porównanie w zakładce „Po meczu”.</div>` : ''}
     </div>

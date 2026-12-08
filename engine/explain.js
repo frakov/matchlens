@@ -22,7 +22,7 @@ export function dataQuality(ctx, an, ex = {}) {
   const level = score >= 75 ? 'WYSOKA' : score >= 55 ? 'ŚREDNIA' : 'NISKA';
 
   const confirmed = [
-    `Wyniki ${ctx.sample.windowMatches} meczów ligi (${ctx.sample.firstDate} → ${ctx.sample.lastDate}) – football-data.co.uk`,
+    `Wyniki ${ctx.sample.windowMatches} meczów ${ctx.cross ? 'lig krajowych obu drużyn' : 'ligi'} (${ctx.sample.firstDate} → ${ctx.sample.lastDate}) – football-data.co.uk`,
   ];
   if (cov.xg > 0.5) confirmed.push(`xG/xGA meczów (pokrycie ${Math.round(cov.xg * 100)}%)`);
   if (cov.s > 0.5) confirmed.push('Strzały, celne, rożne, faule, kartki – statystyki meczowe');
@@ -31,6 +31,7 @@ export function dataQuality(ctx, an, ex = {}) {
   if (ex.lineups === 'confirmed') confirmed.push('Oficjalne składy – API-Football');
   if (ex.injuries) confirmed.push('Lista absencji – API-Football');
   const unconfirmed = [];
+  if (ctx.cross) unconfirmed.push(`Mecz pucharowy: siła drużyn liczona z lig krajowych (${ctx.cross.labels.join(' vs ')}), a różnica poziomu lig to przybliżenie (${ctx.cross.delta >= 0 ? '+' : ''}${ctx.cross.delta} w skali goli). Brak historii meczów w tych rozgrywkach.`);
   if (ex.newsCount) unconfirmed.push(`${ex.newsCount} nagłówków prasowych (Google News) – klasyfikacja automatyczna, nie wpływa na model bez Twojej korekty`);
   if (ex.lineups === 'predicted') unconfirmed.push('Przewidywane składy');
   const unavailable = [];

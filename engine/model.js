@@ -128,7 +128,7 @@ function xPts(Rg, rho, list) {
   return { xp: round(xp, 1), pts, diff: round(pts - xp, 1) };
 }
 
-function standings(ms) {
+export function standings(ms) {
   const T = {};
   const row = (t) => (T[t] ||= { team: t, P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0, xGF: 0, xGA: 0, xgn: 0 });
   for (const m of ms) {

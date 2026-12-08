@@ -23,6 +23,14 @@ export const LEAGUES = {
   G1: { name: 'Super League', country: 'Grecja', cc: 'GR', af: 197, odds: 'soccer_greece_super_league', tier: 1 },
   POL: { name: 'Ekstraklasa', country: 'Polska', cc: 'PL', af: 106, odds: 'soccer_poland_ekstraklasa', kind: 'extra', tier: 1 },
 };
+// European cups: no CSV of their own – each team is rated from its domestic
+// league and the two ratings are put on one scale (engine/cross.js).
+export const CUPS = {
+  CL: { name: 'Liga Mistrzów', country: 'Europa', cc: 'EU', af: 2, odds: 'soccer_uefa_champs_league', fdorg: 'CL', cup: true, tier: 1 },
+};
+export const COMPS = { ...LEAGUES, ...CUPS };
+// Domestic leagues searched for cup participants.
+export const CUP_POOL = ['E0', 'SP1', 'I1', 'D1', 'F1', 'P1', 'N1', 'B1', 'T1', 'SC0', 'G1', 'POL', 'E1', 'D2', 'I2', 'SP2', 'F2'];
 export const LEAGUE_CODES = Object.keys(LEAGUES);
-export const fdorgToCode = Object.fromEntries(Object.entries(LEAGUES).filter(([, v]) => v.fdorg).map(([k, v]) => [v.fdorg, k]));
-export const leagueLabel = (code) => (LEAGUES[code] ? `${LEAGUES[code].country} · ${LEAGUES[code].name}` : code);
+export const fdorgToCode = Object.fromEntries(Object.entries(COMPS).filter(([, v]) => v.fdorg).map(([k, v]) => [v.fdorg, k]));
+export const leagueLabel = (code) => (COMPS[code] ? `${COMPS[code].country} · ${COMPS[code].name}` : code);

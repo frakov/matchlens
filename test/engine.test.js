@@ -157,3 +157,26 @@ test('in-play probabilities', () => {
   const d = liveProbs({ lam: [1.5, 1.1], half: null, minute: 30, score: [0, 0] });
   assert.ok(c.pH < d.pH);
 });
+
+test('Champions League: cross-league merge puts both leagues on one scale', async () => {
+  const { mergeFits } = await import('../engine/cross.js');
+  const { fitAll } = await import('../engine/model.js');
+  const { analyze } = await import('../engine/markets.js');
+  const A = parseLeagueCSV(L.csv, 'E0');
+  const L2 = synthLeague({ now: NOW, seed: 99 });
+  const B = parseLeagueCSV(L2.csv.replace(/Team /g, 'Club '), 'N1').map((m) => ({ ...m, div: 'N1' }));
+  const FA = fitAll(A, NOW), FB = fitAll(B, NOW);
+  const h = A.find((m) => m.played).home, a = B.find((m) => m.played).away;
+  const F = mergeFits(FA, FB, 'E0', 'N1');
+  const ctx = buildContext(A.concat(B), h, a, { refTs: NOW, div: 'CL', fits: F });
+  const raw = buildContext(A.concat(B), h, a, { refTs: NOW, div: 'CL', fits: mergeFits(FA, FB, 'E0', 'E0') });
+  // the Premier League side gets a boost relative to an Eredivisie opponent
+  assert.ok(ctx.inputs.lam[0] / ctx.inputs.lam[1] > (FA.R.g.att[h] * FA.R.g.muH) / (FB.R.g.att[a] * FA.R.g.muA) * 0.9);
+  assert.ok(Number.isFinite(ctx.inputs.lam[0]) && Number.isFinite(ctx.inputs.lam[1]));
+  const an = analyze(ctx, {});
+  assert.ok(Math.abs(an.main.pH + an.main.pD + an.main.pA - 1) < 1e-6);
+  assert.ok(raw.inputs.lam[0] > 0);
+  // same-league tie is unchanged
+  const same = mergeFits(FA, FA, 'E0', 'E0');
+  assert.equal(same.R.g, FA.R.g);
+});

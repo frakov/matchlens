@@ -2,10 +2,10 @@
 // Coupons are assembled client-side from these legs (presets + custom coupon).
 import { send, fail, q, rateLimit, cached } from './_lib/http.js';
 import { loadFdFixtures, loadFdorgSchedule } from './_lib/sources.js';
-import { leagueFits, teamsOf } from './_lib/league.js';
+import { leagueFits, teamsOf, cupFits } from './_lib/league.js';
 import { buildContext } from '../engine/model.js';
 import { fixtureLegs } from '../engine/legs.js';
-import { leagueLabel } from '../engine/leagues.js';
+import { leagueLabel, COMPS } from '../engine/leagues.js';
 import { bestTeamMatch, teamSimilarity } from '../engine/util.js';
 
 export default async function handler(req, res) {
@@ -22,10 +22,20 @@ export default async function handler(req, res) {
         if (!list.some((f) => f.div === o.div && Math.abs(f.ts - o.ts) < 36 * 3600000 && teamSimilarity(f.home, o.home) > 0.7 && teamSimilarity(f.away, o.away) > 0.7)) list.push({ ...o, odds: null });
       }
       const legs = [], skipped = [];
-      const codes = [...new Set(list.map((f) => f.div))];
+      const codes = [...new Set(list.map((f) => f.div))].filter((c) => !COMPS[c]?.cup);
       const fits = {};
       await Promise.all(codes.map(async (c) => { try { fits[c] = await leagueFits(c); } catch (e) { skipped.push({ league: c, reason: e.message }); } }));
       for (const f of list) {
+        if (COMPS[f.div]?.cup) {
+          try {
+            const C = await cupFits(f.home, f.away);
+            if (!C.F) { skipped.push({ match: `${f.home} – ${f.away}`, reason: 'drużyna spoza obsługiwanych lig' }); continue; }
+            const ctx = buildContext(C.matches, C.home, C.away, { refTs: now, div: f.div, referee: f.ref, fits: C.F });
+            const fx = { id: `${f.div}|${f.date}|${C.home}|${C.away}`, league: f.div, leagueName: leagueLabel(f.div), date: f.date, ts: f.ts };
+            legs.push(...fixtureLegs(ctx, fx, f.odds));
+          } catch (e) { skipped.push({ match: `${f.home} – ${f.away}`, reason: e.message }); }
+          continue;
+        }
         const L = fits[f.div];
         if (!L) continue;
         const teams = teamsOf(L.data.matches);

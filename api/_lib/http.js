@@ -1,6 +1,6 @@
 // Server utilities: in-memory TTL cache with request coalescing, fetch with timeout,
 // JSON responses with CDN cache headers, input validation, naive rate limiting.
-import { LEAGUES } from '../../engine/leagues.js';
+import { LEAGUES, COMPS } from '../../engine/leagues.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 const CACHE = globalThis.__ML_CACHE ||= new Map();
@@ -82,7 +82,7 @@ export function q(req) {
   return out;
 }
 export function vLeague(v) {
-  if (!v || !LEAGUES[v]) throw bad('Nieznana liga.');
+  if (!v || !COMPS[v]) throw bad('Nieznana liga.');
   return v;
 }
 export function vTeam(v) {

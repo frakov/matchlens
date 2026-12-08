@@ -4,7 +4,7 @@
 // fallback The Odds API scores (key).
 import { send, fail, q, vLeague, vTeam, vDate, rateLimit, cached, env, fetchJSON } from './_lib/http.js';
 import { loadFplAvailability } from './_lib/sources.js';
-import { LEAGUES } from '../engine/leagues.js';
+import { LEAGUES, COMPS } from '../engine/leagues.js';
 import { teamSimilarity, bestTeamMatch } from '../engine/util.js';
 
 const near = (a, b) => Math.abs(a - b) < 36 * 3600000;
@@ -48,7 +48,7 @@ async function fdorg(home, away, date, ts) {
 }
 
 async function oddsScores(league, home, away, ts) {
-  const key = env('ODDS_API_KEY'), sport = LEAGUES[league]?.odds;
+  const key = env('ODDS_API_KEY'), sport = COMPS[league]?.odds;
   if (!key || !sport) return { miss: 'brak klucza' };
   const list = await cached(`odds:scores:${sport}`, 180000, async () => (await fetchJSON(`https://api.the-odds-api.com/v4/sports/${sport}/scores?daysFrom=1&apiKey=${encodeURIComponent(key)}`)).json || []);
   const e = list.find((x) => near(Date.parse(x.commence_time), ts) && teamSimilarity(x.home_team, home) > 0.7 && teamSimilarity(x.away_team, away) > 0.7);

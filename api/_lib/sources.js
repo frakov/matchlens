@@ -2,7 +2,7 @@
 // touching the engine. Keys come only from environment variables.
 import { cached, fetchText, fetchJSON, env, UpstreamError } from './http.js';
 import { parseCSV, normalizeMain, normalizeExtra, parseLeagueCSV, dedupe } from '../../engine/data.js';
-import { LEAGUES, fdorgToCode } from '../../engine/leagues.js';
+import { LEAGUES, COMPS, fdorgToCode } from '../../engine/leagues.js';
 import { seasonCode, seasonStartYear, bestTeamMatch, teamSimilarity, canonTeam, round } from '../../engine/util.js';
 import { noVig } from '../../engine/odds.js';
 
@@ -83,7 +83,7 @@ export async function loadFdorgSchedule(days) {
 // ---------- The Odds API (key) ----------
 export async function loadOddsApi(code) {
   const key = env('ODDS_API_KEY');
-  const sport = LEAGUES[code]?.odds;
+  const sport = COMPS[code]?.odds;
   if (!key) return { configured: false };
   if (!sport) return { configured: true, events: [], note: 'Liga nieobsługiwana przez The Odds API' };
   return cached(`odds:${sport}`, 10 * MIN, async () => {
@@ -151,7 +151,7 @@ async function af(path, ttl) {
 
 export async function loadLineupsInjuries(code, date, home, away, ts) {
   if (!env('API_FOOTBALL_KEY')) return { configured: false, reason: 'Brak klucza API_FOOTBALL_KEY' };
-  const L = LEAGUES[code];
+  const L = COMPS[code];
   const season = seasonStartYear(new Date(ts || Date.parse(date)));
   let fixtures;
   try {
