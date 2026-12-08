@@ -1,5 +1,5 @@
 // App-shell cache + network-first API with offline fallback.
-const V = 'ml-v10';
+const V = 'ml-v11';
 const SHELL = ['/', '/index.html', '/assets/app.css', '/assets/js/app.js', '/assets/js/core.js', '/assets/js/charts.js',
   '/assets/js/views/common.js', '/assets/js/views/dashboard.js', '/assets/js/views/matches.js', '/assets/js/views/match.js',
   '/assets/js/views/league.js', '/assets/js/views/model.js', '/assets/js/views/watch.js', '/assets/js/views/settings.js', '/assets/js/views/coupons.js', '/engine/legs.js', '/engine/live.js',

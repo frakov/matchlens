@@ -30,7 +30,7 @@ export const CUPS = {
 };
 export const COMPS = { ...LEAGUES, ...CUPS };
 // Domestic leagues searched for cup participants.
-export const CUP_POOL = ['E0', 'SP1', 'I1', 'D1', 'F1', 'P1', 'N1', 'B1', 'T1', 'SC0', 'G1', 'POL', 'E1', 'D2', 'I2', 'SP2', 'F2'];
+export const CUP_POOL = ['E0', 'SP1', 'I1', 'D1', 'F1', 'P1', 'N1', 'B1', 'T1', 'SC0', 'G1', 'POL'];
 export const LEAGUE_CODES = Object.keys(LEAGUES);
 export const fdorgToCode = Object.fromEntries(Object.entries(COMPS).filter(([, v]) => v.fdorg).map(([k, v]) => [v.fdorg, k]));
 export const leagueLabel = (code) => (COMPS[code] ? `${COMPS[code].country} · ${COMPS[code].name}` : code);

@@ -17,6 +17,7 @@ export async function renderDashboard(view) {
     const signals = fx.filter((f) => f.pred?.bestEdge && f.pred.bestEdge.ev >= 0.03).sort((a, b) => b.pred.bestEdge.ev - a.pred.bestEdge.ev).slice(0, 6);
     const best = fx.filter((f) => f.pred).sort((a, b) => b.pred.dataScore - a.pred.dataScore).slice(0, 5);
     const w = Object.keys(watchlist()).length;
+    const clCount = fx.filter((f) => f.league === 'CL').length;
     const st = store.get('status');
     const leaguesErr = d.leagues.filter((l) => !l.ok);
     const byDay = {};
@@ -52,6 +53,7 @@ export async function renderDashboard(view) {
       <div class="tiles">
         <a class="tile" href="#/coupons"><span class="tic" style="--g1:#0a84ff;--g2:#5e5ce6">${icon('ticket', 20)}</span><span><b>Kupony</b><span>od ×3 do ×100</span></span></a>
         <a class="tile" href="#/coupons/x20" onclick="sessionStorage.setItem('ml:cmode','super')"><span class="tic" style="--g1:#ff9f0a;--g2:#ff375f">${icon('bolt', 20)}</span><span><b>Super selekcja</b><span>tylko mocne typy</span></span></a>
+        ${clCount ? `<a class="tile wide" href="#/coupons/x10" onclick="sessionStorage.setItem('ml:ccomp','CL')"><span class="tic" style="--g1:#1d3fbb;--g2:#0a84ff">${icon('ball', 20)}</span><span><b>Kupony Liga Mistrzów</b><span>${clCount} ${clCount === 1 ? 'mecz' : clCount < 5 ? 'mecze' : 'meczów'} w ciągu 10 dni</span></span></a>` : ''}
       </div>
 
       ${signals.length > 1 ? `<div class="h3">Więcej okazji<span class="sp"></span><a href="#/matches/value">Wszystkie</a></div>

@@ -2,7 +2,9 @@ import { $, esc, pct, f2, icon, setTop, api, store, toast, empty, fmtTime, fmtDT
 import { PRESETS, buildCoupons, couponStats, TARGETS, buildTargetCoupons, buildSuperCoupons, legPrice } from '../../../engine/legs.js';
 import { settle } from '../../../engine/settle.js';
 
-const S = { preset: 'x10', days: '7', kind: 'all', seed: 0, mode: 'std' };
+const S = { preset: 'x10', days: '7', kind: 'all', seed: 0, mode: 'std', comp: 'all' };
+const COMPS_UI = [['all', 'Wszystkie'], ['CL', 'Liga Mistrzów'], ['dom', 'Ligi krajowe']];
+const CUP_CODES = new Set(['CL']);
 const AI = {};
 const KINDS = [['all', 'Wszystkie'], ['result', 'Wynik'], ['goals', 'Gole'], ['corners', 'Rożne'], ['cards', 'Kartki'], ['shots', 'Strzały']];
 const WINDOWS = [['1', 'Dziś'], ['3', '3 dni'], ['7', '7 dni']];
@@ -125,10 +127,14 @@ async function settleSaved(list) {
 // ---------- view ----------
 export async function renderCoupons(view, sub) {
   if (sub && (PRESETS[sub] || /^x\d+$/.test(sub))) S.preset = sub;
-  try { if (sessionStorage.getItem('ml:cmode')) { S.mode = sessionStorage.getItem('ml:cmode'); sessionStorage.removeItem('ml:cmode'); } } catch {}
+  try {
+    if (sessionStorage.getItem('ml:cmode')) { S.mode = sessionStorage.getItem('ml:cmode'); sessionStorage.removeItem('ml:cmode'); }
+    if (sessionStorage.getItem('ml:ccomp')) { S.comp = sessionStorage.getItem('ml:ccomp'); S.seed = 0; sessionStorage.removeItem('ml:ccomp'); }
+  } catch {}
   setTop('Kupony');
   view.innerHTML = `
     <div class="seg seg-lg" id="cm"><button class="${S.mode === 'std' ? 'on' : ''}" data-m="std">Standard</button><button class="${S.mode === 'super' ? 'on' : ''}" data-m="super">${icon('bolt', 16)}Super selekcja</button></div>
+    <div class="seg mt" id="cc" role="radiogroup" aria-label="Rozgrywki">${COMPS_UI.map(([k, l]) => `<button class="${S.comp === k ? 'on' : ''}" data-c="${k}">${l}</button>`).join('')}</div>
     <div class="oddsrow" id="ct" role="radiogroup" aria-label="Cel kursu">${TARGETS.map((t) => `<button class="${S.preset === `x${t}` ? 'on' : ''}" data-p="x${t}" role="radio" aria-checked="${S.preset === `x${t}`}"><small>×</small>${t}</button>`).join('')}</div>
     <div class="filters">
       <label class="sel">${icon('calendar', 16)}<select id="cw" aria-label="Okno czasowe">${WINDOWS.map(([k, l]) => `<option value="${k}" ${S.days === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${icon('down', 14)}</label>
@@ -138,6 +144,7 @@ export async function renderCoupons(view, sub) {
     <div id="cb" class="mt"><div class="skel" style="height:200px"></div></div>
     <div id="cs"></div>
     ${DISCLAIMER}`;
+  view.querySelector('#cc').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) { S.comp = b.dataset.c; S.seed = 0; renderCoupons(view); } };
   view.querySelector('#cw').onchange = (e) => { S.days = e.target.value; renderCoupons(view); };
   const pick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.preset = b.dataset.p; renderCoupons(view); } };
   if (view.querySelector('#cp')) view.querySelector('#cp').onclick = pick;
@@ -150,7 +157,9 @@ export async function renderCoupons(view, sub) {
   catch (e) { $('#cb').innerHTML = empty('alert', 'Nie udało się pobrać meczów', esc(e.message)); return; }
   const now = Date.now();
   const today = dayKey(now);
-  const legs = data.legs.filter((l) => (S.days === '1' ? dayKey(l.ts) === today : true) && (S.kind === 'all' || l.kind === S.kind));
+  const inComp = (code) => S.comp === 'all' || (S.comp === 'dom' ? !CUP_CODES.has(code) : code === S.comp);
+  const legs = data.legs.filter((l) => (S.days === '1' ? dayKey(l.ts) === today : true) && (S.kind === 'all' || l.kind === S.kind) && inComp(l.league));
+  const cupInfo = CUP_CODES.has(S.comp) ? compInfo(data, S.comp) : '';
   const target = /^x(\d+)$/.test(S.preset) ? Number(S.preset.slice(1)) : null;
   const P = target ? { desc: `Kupon z kursem łącznym ok. ×${target}. Pierwszeństwo mają zdarzenia z dodatnią wartością potwierdzoną kursem rynkowym (+EV), potem te sprawdzone xG, na końcu prognozy samego modelu. Kurs z „~” to szacunek kursu u bukmachera (model + typowa marża) – sprawdź realny kurs przed postawieniem.` } : PRESETS[S.preset];
   const sup = S.mode === 'super' && target;
@@ -158,6 +167,7 @@ export async function renderCoupons(view, sub) {
   if (sup) P.desc = `Super selekcja ×${target}: tylko zdarzenia, w których niezależne sygnały się zgadzają – model i kurs rynkowy (różnica ≤4 pp) albo model i xG – przy confidence ≥7 i min. 10 meczach historii. Bez kartek (największa losowość). Każdy kupon możesz dodatkowo sprawdzić przez AI, które wyszukuje aktualne składy, kontuzje i newsy.`;
   const matches = new Set(legs.map((l) => l.matchId)).size;
   $('#cb').innerHTML = `
+    ${cupInfo}
     <details class="src"><summary>${icon('info', 15)}<span>Jak powstają kupony</span><span class="sp"></span><span class="dim">${matches} meczów</span></summary>${target && target >= 10 ? `<p class="note">Kupon ×${target} wchodzi średnio raz na około ${target} prób. Graj tylko kwotą, którą możesz stracić.</p>` : ''}<div class="note">${esc(P.desc)} Zdarzenia są sprawdzane modelem, rynkiem i xG, a każde ma kurs minimalny – poniżej niego nie warto grać.</div></details>
     ${target && coupons.length ? `<button class="btn tonal mt" id="c-shuffle" style="width:100%">${icon('shuffle', 16)}Wylosuj inne kupony</button>` : ''}
     <div class="mt">${coupons.length ? coupons.map((c, i) => couponCard(c, i)).join('') : empty('ticket', 'Brak kuponu spełniającego kryteria', matches ? 'W tym oknie nie ma wystarczająco wielu zdarzeń o tej charakterystyce z różnych meczów. Wybierz dłuższe okno lub inny typ kuponu.' : 'Brak nadchodzących meczów w źródle danych dla tego okna. Dodaj klucz football-data.org, aby widzieć terminarz na 10 dni.')}</div>
@@ -167,6 +177,18 @@ export async function renderCoupons(view, sub) {
   $('#cb').querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => addToSlip(coupons[+b.dataset.add].legs)));
   $('#cb').querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(coupons[+b.dataset.copy].legs)));
   $('#cb').querySelectorAll('[data-save]').forEach((b) => (b.onclick = () => { saveCoupon(coupons[+b.dataset.save].legs); savedSection(); }));
+}
+
+// Status of a cup in the current window: how many ties, how many analysed,
+// how many with market odds, and why the rest were skipped.
+function compInfo(data, code) {
+  const c = (data.comps || []).find((x) => x.code === code);
+  const skipped = (data.skipped || []).filter((x) => x.league === code);
+  const odds = data.cupOdds?.[code];
+  if (!c) return `<div class="cupbox">${icon('calendar', 18)}<div><b>Brak meczów Ligi Mistrzów w tym oknie.</b><span>Wybierz dłuższe okno (7 dni). Terminarz LM pochodzi z football-data.org, więc potrzebny jest klucz FOOTBALL_DATA_ORG_KEY.</span></div></div>`;
+  return `<div class="cupbox">${icon('ball', 18)}<div><b>Liga Mistrzów: ${c.analysed} z ${c.fixtures} meczów w analizie${c.withOdds ? `, ${c.withOdds} z kursami rynkowymi` : ''}.</b>
+    <span>Siła drużyn liczona z ich lig krajowych.${!c.withOdds ? (odds && !odds.configured ? ' Bez klucza ODDS_API_KEY kursy są szacowane, a Super selekcja ma luźniejsze kryteria.' : odds?.error ? ` Kursy LM niedostępne: ${esc(odds.error)}.` : ' Kursy rynkowe LM jeszcze niedostępne – kursy są szacowane.') : ''}</span>
+    ${skipped.length ? `<details><summary>Pominięte: ${skipped.length}</summary>${skipped.map((x) => `<span>${esc(x.match)}: ${esc(x.reason)}</span>`).join('')}</details>` : ''}</div></div>`;
 }
 
 function couponCard(c, i) {

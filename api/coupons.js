@@ -1,7 +1,7 @@
 // GET /api/coupons?days=7 – candidate legs for every analysable fixture in the window.
 // Coupons are assembled client-side from these legs (presets + custom coupon).
 import { send, fail, q, rateLimit, cached } from './_lib/http.js';
-import { loadFdFixtures, loadFdorgSchedule } from './_lib/sources.js';
+import { loadFdFixtures, loadFdorgSchedule, loadCupOdds, oddsForMatch, apiToFdOdds } from './_lib/sources.js';
 import { leagueFits, teamsOf, cupFits } from './_lib/league.js';
 import { buildContext } from '../engine/model.js';
 import { fixtureLegs } from '../engine/legs.js';
@@ -21,19 +21,30 @@ export default async function handler(req, res) {
         if (o.ts <= now || o.ts > hi) continue;
         if (!list.some((f) => f.div === o.div && Math.abs(f.ts - o.ts) < 36 * 3600000 && teamSimilarity(f.home, o.home) > 0.7 && teamSimilarity(f.away, o.away) > 0.7)) list.push({ ...o, odds: null });
       }
-      const legs = [], skipped = [];
+      const legs = [], skipped = [], comps = {};
+      // cup ties: ratings from both domestic leagues + market odds (if a key is set)
+      const cupList = list.filter((f) => COMPS[f.div]?.cup);
+      const cupOdds = {};
+      for (const c of new Set(cupList.map((f) => f.div))) cupOdds[c] = await loadCupOdds(c).catch((e) => ({ events: [], error: e.message }));
+      const cupFit = new Map();
+      await Promise.all(cupList.map(async (f) => { cupFit.set(f, await cupFits(f.home, f.away).catch((e) => ({ missing: f.home, error: e.message }))); }));
       const codes = [...new Set(list.map((f) => f.div))].filter((c) => !COMPS[c]?.cup);
       const fits = {};
       await Promise.all(codes.map(async (c) => { try { fits[c] = await leagueFits(c); } catch (e) { skipped.push({ league: c, reason: e.message }); } }));
       for (const f of list) {
+        const cs = (comps[f.div] ||= { code: f.div, name: leagueLabel(f.div), fixtures: 0, analysed: 0, withOdds: 0 });
+        cs.fixtures++;
         if (COMPS[f.div]?.cup) {
           try {
-            const C = await cupFits(f.home, f.away);
-            if (!C.F) { skipped.push({ match: `${f.home} – ${f.away}`, reason: 'drużyna spoza obsługiwanych lig' }); continue; }
+            const C = cupFit.get(f);
+            if (!C?.F) { skipped.push({ league: f.div, match: `${f.home} – ${f.away}`, reason: C?.error || `brak danych ligowych drużyny ${C?.missing || ''} (liga spoza obsługiwanych)` }); continue; }
             const ctx = buildContext(C.matches, C.home, C.away, { refTs: now, div: f.div, referee: f.ref, fits: C.F });
             const fx = { id: `${f.div}|${f.date}|${C.home}|${C.away}`, league: f.div, leagueName: leagueLabel(f.div), date: f.date, ts: f.ts };
-            legs.push(...fixtureLegs(ctx, fx, f.odds));
-          } catch (e) { skipped.push({ match: `${f.home} – ${f.away}`, reason: e.message }); }
+            const odds = apiToFdOdds(oddsForMatch(cupOdds[f.div], f.home, f.away, f.ts));
+            if (odds) cs.withOdds++;
+            legs.push(...fixtureLegs(ctx, fx, odds));
+            cs.analysed++;
+          } catch (e) { skipped.push({ league: f.div, match: `${f.home} – ${f.away}`, reason: e.message }); }
           continue;
         }
         const L = fits[f.div];
@@ -41,14 +52,16 @@ export default async function handler(req, res) {
         const teams = teamsOf(L.data.matches);
         const home = teams.includes(f.home) ? f.home : bestTeamMatch(f.home, teams);
         const away = teams.includes(f.away) ? f.away : bestTeamMatch(f.away, teams);
-        if (!home || !away || L.F.R.g?.n[home] == null || L.F.R.g?.n[away] == null) { skipped.push({ match: `${f.home} – ${f.away}`, reason: 'brak danych drużyny' }); continue; }
+        if (!home || !away || L.F.R.g?.n[home] == null || L.F.R.g?.n[away] == null) { skipped.push({ league: f.div, match: `${f.home} – ${f.away}`, reason: 'brak danych drużyny' }); continue; }
         try {
           const ctx = buildContext(L.data.matches, home, away, { refTs: now, div: f.div, referee: f.ref, fits: L.F });
           const fx = { id: `${f.div}|${f.date}|${home}|${away}`, league: f.div, leagueName: leagueLabel(f.div), date: f.date, ts: f.ts };
           legs.push(...fixtureLegs(ctx, fx, f.odds));
-        } catch (e) { skipped.push({ match: `${home} – ${away}`, reason: e.message }); }
+          cs.analysed++; if (f.odds) cs.withOdds++;
+        } catch (e) { skipped.push({ league: f.div, match: `${home} – ${away}`, reason: e.message }); }
       }
-      return { legs, fixtures: list.length, skipped, generatedAt: now };
+      const cupOddsInfo = Object.fromEntries(Object.entries(cupOdds).map(([k, v]) => [k, { configured: v.configured !== false, events: v.events?.length || 0, error: v.error || null, remaining: v.remaining ?? null }]));
+      return { legs, fixtures: list.length, skipped, comps: Object.values(comps), cupOdds: cupOddsInfo, generatedAt: now };
     });
     send(res, 200, { days, ...out }, { sMaxAge: 900 });
   } catch (e) {

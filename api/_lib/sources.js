@@ -93,6 +93,33 @@ export async function loadOddsApi(code) {
   });
 }
 
+// Cup odds for coupons: 1X2 + totals only, one region, cached 12 h – about
+// 2 credits per refresh, fetched only when the window has cup fixtures.
+export async function loadCupOdds(code) {
+  const key = env('ODDS_API_KEY');
+  const sport = COMPS[code]?.odds;
+  if (!key || !sport) return { configured: !!key, events: [] };
+  return cached(`cupodds:${sport}`, 12 * 60 * MIN, async () => {
+    const url = `https://api.the-odds-api.com/v4/sports/${sport}/odds?apiKey=${encodeURIComponent(key)}&regions=eu&markets=h2h,totals&oddsFormat=decimal`;
+    const { json, headers } = await fetchJSON(url);
+    return { configured: true, events: Array.isArray(json) ? json : [], remaining: headers.get('x-requests-remaining'), fetchedAt: Date.now() };
+  });
+}
+// Odds API prices -> the football-data.co.uk shape used by the leg builder.
+export function apiToFdOdds(m) {
+  if (!m) return null;
+  const P = m.prices || {};
+  const x = ['1x2_H', '1x2_D', '1x2_A'].map((id) => P[id]);
+  const o = ['ou_2.5_O', 'ou_2.5_U'].map((id) => P[id]);
+  const pin = m.pinnacle && [0, 1, 2].every((i) => m.pinnacle[i]) ? [0, 1, 2].map((i) => m.pinnacle[i]) : null;
+  const out = {
+    x12: x.every(Boolean) && x[0].set ? { max: x.map((a) => a.price), avg: x[0].set, pin } : null,
+    ou25: o.every(Boolean) && o[0].set ? { max: o.map((a) => a.price), avg: o[0].set } : null,
+    src: 'The Odds API',
+  };
+  return out.x12 || out.ou25 ? out : null;
+}
+
 export function oddsForMatch(oddsData, home, away, ts) {
   if (!oddsData?.events?.length) return null;
   let ev = null, best = 0;
